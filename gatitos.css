@@ -1,0 +1,72 @@
+/* Gatitos y Tinta · capa común para todas las apps web.
+   Contornos gruesos, píldoras, gotas de tinta debajo de la barra de arriba y gatos (stickers de uso libre).
+   Cada app pone en su puente: --gato-destacada, --gato-pie y --gato-barra (url de la imagen). */
+
+html[data-estilo="gatitos"], html[data-estilo="tinta"] { --contorno: 2.5px solid var(--line); }
+
+/* Tarjetas, celdas y botones con contorno de tinta */
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(
+  .tarjeta, .mini-app, .mini-dato, .tarjeta-dato, .materia, .tarjeta-dia, .card, .item, .chart-card, .tile,
+  .resumen-apps > *, .cuenta, .filtro, .chip, .leyendo, .libro, .acceso, .fila-sesion, .lista-orden,
+  .resultados, .selbar, .imp-row, .estilo-opcion
+) { border: var(--contorno) !important; box-shadow: none !important; }
+
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.boton, .btn, .segmentado, .seg button, .tabs, .pestanas) {
+  border: var(--contorno); border-radius: 999px;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(input[type="search"], input[type="text"], select, #campo-buscar) {
+  border: var(--contorno); border-radius: 999px;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.accion-icono) {
+  border: var(--contorno); border-radius: 50%; background: var(--surface) !important; color: var(--ink) !important;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.boton-flotante, .fab) {
+  border: var(--contorno); border-radius: 50%;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.etiqueta-destacada, .mini-etiqueta, .fecha-hoy, .subtitulo, .section-title) {
+  font-weight: 800;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(h1, h2, .destacada-titulo, .mini-cifra, .destacada-cifra) {
+  font-weight: 700 !important;
+}
+html[data-estilo="tinta"] :is(h1, .destacada-titulo) { text-transform: uppercase; letter-spacing: 0.01em; }
+
+/* Barra de arriba en tinta, con gotas que escurren */
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.barra, header.top) {
+  background: var(--highlight) !important; color: #fbf7f0; border-bottom: 0 !important; position: relative;
+  backdrop-filter: none;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.barra, header.top) :is(.boton, .btn, select, .selector-semestre) {
+  background: transparent; color: #fbf7f0; border-color: #fbf7f0;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.barra, header.top) :is(.marca, h1, .pestanas a, .estado-sync, .texto) { color: #fbf7f0; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) .pestanas { background: transparent; border-color: #fbf7f0; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) .pestanas a[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+html[data-estilo="tinta"] .pestanas a[aria-current="page"] { background: #fbf7f0; color: #111111; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.barra, header.top)::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 34px; pointer-events: none;
+  background: var(--highlight);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 34' preserveAspectRatio='none'%3E%3Cpath d='M0 0h390v8c-14 0-16 5-22 5s-6-5-18-5-10 19-22 19-8-19-30-19-24 7-38 7-12-7-30-7-10 24-24 24-12-24-30-24-26 5-44 5-14-5-32-5-12 14-24 14-10-14-30-14-18 3-30 3-8-3-16-3z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 34' preserveAspectRatio='none'%3E%3Cpath d='M0 0h390v8c-14 0-16 5-22 5s-6-5-18-5-10 19-22 19-8-19-30-19-24 7-38 7-12-7-30-7-10 24-24 24-12-24-30-24-26 5-44 5-14-5-32-5-12 14-24 14-10-14-30-14-18 3-30 3-8-3-16-3z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) main { padding-top: 40px; }
+
+/* Tarjeta destacada: contorno, sin decoración geométrica y un gato sentado encima */
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.destacada, .tarjeta-destacada) {
+  border: var(--contorno); overflow: visible !important; margin-top: 88px;
+}
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.destacada, .tarjeta-destacada) .decorado { display: none !important; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.destacada, .tarjeta-destacada)::before {
+  content: ""; position: absolute; right: 18px; bottom: calc(100% - 20px); width: 136px; height: 118px;
+  background: var(--gato-destacada) no-repeat center bottom / contain; pointer-events: none; z-index: 1;
+}
+html[data-estilo="tinta"] :is(.destacada, .tarjeta-destacada) { background: var(--surface) !important; color: var(--ink) !important; }
+html[data-estilo="gatitos"] :is(.destacada, .tarjeta-destacada) { background: var(--accent) !important; color: var(--on-accent) !important; }
+html[data-estilo="gatitos"][data-modo="claro"] :is(.destacada, .tarjeta-destacada) .anillo-pista { stroke: rgb(30 27 51 / 0.18); }
+
+/* Un gato al final de la página */
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) main::after {
+  content: ""; display: block; width: 150px; height: 120px; margin: 28px auto 0;
+  background: var(--gato-pie) no-repeat center / contain; opacity: 0.95;
+}
+/* En los modos oscuros, los gatos llevan borde blanco (stickers), así que se ven igual */

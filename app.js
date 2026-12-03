@@ -18,7 +18,7 @@ import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTi
 import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER } from './portfolio.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 
-const VERSION = '0.12.1 (estilos)';
+const VERSION = '0.13.0 (gatitos)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -307,6 +307,10 @@ const ESTILOS = {
     fuentes: 'family=Outfit:wght@300;400;500;600' },
   panel: { name: 'Panel', muestra: ['#161714', '#ee6b2f', '#d6d9c2', '#2e2f29'], letra: "'Space Grotesk', system-ui, sans-serif", peso: 600,
     fuentes: 'family=Space+Grotesk:wght@400;500;600;700&family=DotGothic16' },
+  gatitos: { name: 'Gatitos', muestra: ['#fbf7f0', '#1e1b33', '#f9c393', '#ffffff'], letra: 'Fredoka, Nunito, sans-serif', peso: 600,
+    fuentes: 'family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800' },
+  tinta: { name: 'Tinta', muestra: ['#ffffff', '#111111', '#e4e3de', '#111111'], letra: 'Montserrat, Nunito, sans-serif', peso: 800,
+    fuentes: 'family=Montserrat:wght@500;600;700;800&family=Nunito:wght@400;600;700;800' },
 };
 function estiloActual(v = getView()) {
   let compartido = null;

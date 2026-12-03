@@ -91,3 +91,57 @@
 [data-estilo="panel"][data-modo="negro"] {
   --bg: #000000; --surface: #111210; --surface-2: #1c1d19; --line: #262722;
 }
+
+/* ---------- Gatitos: azul tinta, blanco y durazno, con contornos gruesos y gatos ---------- */
+[data-estilo="gatitos"] {
+  --font-display: Fredoka, "Nunito", system-ui, sans-serif;
+  --font-body: Nunito, system-ui, sans-serif;
+  --font-numeros: Fredoka, "Nunito", system-ui, sans-serif;
+  --radius-card: 24px; --radius-control: 999px;
+  --tracking-etiqueta: 0.18em;
+}
+[data-estilo="gatitos"][data-modo="claro"] {
+  color-scheme: light;
+  --bg: #fbf7f0; --surface: #ffffff; --surface-2: #fde6d0;
+  --ink: #1e1b33; --muted: #55516b; --line: #1e1b33;
+  --accent: #f9c393; --on-accent: #1e1b33; --accent-soft: #fde6d0;
+  --highlight: #1e1b33; --warm: #f9c393; --ok: #2f7349; --alert: #b8402a;
+}
+[data-estilo="gatitos"][data-modo="oscuro"],
+[data-estilo="gatitos"][data-modo="negro"] {
+  color-scheme: dark;
+  --bg: #1e1b33; --surface: #2a2744; --surface-2: #383452;
+  --ink: #f7f2ea; --muted: #bdb8d2; --line: #f7f2ea;
+  --accent: #f9c393; --on-accent: #1e1b33; --accent-soft: #4a3d48;
+  --highlight: #14122a; --warm: #f9c393; --ok: #7cc99a; --alert: #f08a6e;
+}
+[data-estilo="gatitos"][data-modo="negro"] {
+  --bg: #000000; --surface: #12111c; --surface-2: #1f1d30; --line: #f7f2ea; --highlight: #000000;
+}
+
+/* ---------- Tinta: blanco y negro, tarjetas blancas, gotas de tinta y gatos ---------- */
+[data-estilo="tinta"] {
+  --font-display: Montserrat, "Nunito", system-ui, sans-serif;
+  --font-body: Nunito, system-ui, sans-serif;
+  --font-numeros: Montserrat, "Nunito", system-ui, sans-serif;
+  --radius-card: 22px; --radius-control: 999px;
+  --tracking-etiqueta: 0.2em;
+}
+[data-estilo="tinta"][data-modo="claro"] {
+  color-scheme: light;
+  --bg: #f3f2ee; --surface: #ffffff; --surface-2: #e9e8e3;
+  --ink: #111111; --muted: #4f4e4a; --line: #111111;
+  --accent: #111111; --on-accent: #ffffff; --accent-soft: #e4e3de;
+  --highlight: #111111; --warm: #d9d7d0; --ok: #2f6f3a; --alert: #b3261e;
+}
+[data-estilo="tinta"][data-modo="oscuro"],
+[data-estilo="tinta"][data-modo="negro"] {
+  color-scheme: dark;
+  --bg: #121212; --surface: #1c1c1c; --surface-2: #292929;
+  --ink: #f2f2f2; --muted: #b0b0b0; --line: #f2f2f2;
+  --accent: #f2f2f2; --on-accent: #111111; --accent-soft: #2e2e2e;
+  --highlight: #000000; --warm: #3a3a3a; --ok: #7cc99a; --alert: #f08a6e;
+}
+[data-estilo="tinta"][data-modo="negro"] {
+  --bg: #000000; --surface: #0e0e0e; --surface-2: #1a1a1a; --line: #f2f2f2;
+}

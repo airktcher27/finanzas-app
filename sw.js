@@ -1,8 +1,8 @@
 // Service worker: la app abre sin internet.
 // Con conexión siempre pide la versión más reciente; sin conexión usa la copia guardada.
-const CACHE = 'finanzas-v0.12.1';
+const CACHE = 'finanzas-v0.13.0';
 const ASSETS = [
-  './', './index.html', './temas.css', './style.css', './app.js', './comun/store.js', './comun/crypto.js', './comun/merge.js',
+  './', './index.html', './temas.css', './style.css', './gatitos.css', './app.js', './comun/store.js', './comun/crypto.js', './comun/merge.js',
   './comun/github.js', './comun/sync.js', './comun/errors.js', './money.js', './ledger.js', './defaults.js', './charts.js', './invest.js', './prices.js', './trash.js', './importer.js', './portfolio.js', './vendor/xlsx.full.min.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
 ];

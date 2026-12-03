@@ -2,6 +2,10 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.13.0 · Estilos Gatitos y Tinta.** En Ajustes → Vista hay dos estilos nuevos: *Gatitos* (azul tinta, durazno y blanco)
+> y *Tinta* (blanco y negro, tarjetas blancas con contorno grueso). En los dos, la barra de arriba termina en gotas de tinta
+> y un gato se asoma sobre la tarjeta del neto. Los gatos son de una colección de ilustraciones de uso libre (carpeta `gatos/`).
+
 > **0.12.0 · Estilos y nuevo Resumen.** En Ajustes → Vista eliges el **estilo** del sistema de diseño común de tus apps:
 > Sereno, Daylight o Panel (cada uno en modo automático, claro, oscuro o negro); reemplaza a los colores. El estilo se comparte
 > con tus otras apps en este dispositivo. El Resumen arranca con el neto en una tarjeta destacada, acciones rápidas
