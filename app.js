@@ -18,7 +18,7 @@ import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTi
 import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER } from './portfolio.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 
-const VERSION = '0.11.3 (Fase 7)';
+const VERSION = '0.12.0 (estilos)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -298,33 +298,36 @@ function getView() {
   try { v = JSON.parse(localStorage.getItem(VIEW_KEY)); } catch { /* sin almacenamiento */ }
   return { hiddenTabs: [], hiddenSections: [], hiddenCurrencies: [], ...(v || {}) };
 }
-// Apariencia: tema (auto/claro/oscuro/negro) y paleta del color principal. Contrastes revisados (≥ 4,5:1)
-// para texto sobre el botón y para el color sobre el fondo, en claro y en oscuro.
-const PALETTES = {
-  verde: { name: 'Verde', light: ['#0f766e', '#ffffff'], dark: ['#2dd4bf', '#05211e'] },
-  azul: { name: 'Azul', light: ['#1d4ed8', '#ffffff'], dark: ['#60a5fa', '#0b1b33'] },
-  morado: { name: 'Morado', light: ['#6d28d9', '#ffffff'], dark: ['#a78bfa', '#1e1036'] },
-  frambuesa: { name: 'Frambuesa', light: ['#be185d', '#ffffff'], dark: ['#f472b6', '#3b0a1f'] },
-  naranja: { name: 'Naranja', light: ['#c2410c', '#ffffff'], dark: ['#fb923c', '#2a1205'] },
-  grafito: { name: 'Grafito', light: ['#334155', '#ffffff'], dark: ['#cbd5e1', '#0f172a'] },
+// Apariencia: estilo del sistema de diseño "Apps de Mateo" (Sereno, Daylight, Panel; colores en temas.css)
+// y modo (auto/claro/oscuro/negro). El estilo elegido aquí se comparte con tus otras apps en este dispositivo.
+const ESTILOS = {
+  sereno: { name: 'Sereno', muestra: ['#f2ede3', '#33452f', '#dce3d0', '#fbf8f2'], letra: 'Fraunces, Georgia, serif', peso: 400,
+    fuentes: 'family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Manrope:wght@400;500;600;700' },
+  daylight: { name: 'Daylight', muestra: ['#f7f5f0', '#7c84d6', '#f7de7e', '#1d2252'], letra: 'Outfit, system-ui, sans-serif', peso: 500,
+    fuentes: 'family=Outfit:wght@300;400;500;600' },
+  panel: { name: 'Panel', muestra: ['#161714', '#ee6b2f', '#d6d9c2', '#2e2f29'], letra: "'Space Grotesk', system-ui, sans-serif", peso: 600,
+    fuentes: 'family=Space+Grotesk:wght@400;500;600;700&family=DotGothic16' },
 };
+function estiloActual(v = getView()) {
+  let compartido = null;
+  try { compartido = localStorage.getItem('apps:estilo'); } catch { /* sin almacenamiento */ }
+  const e = v.estilo || compartido;
+  return ESTILOS[e] ? e : 'sereno';
+}
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
-// 'black' (Negro) es el oscuro con fondo negro puro para pantallas OLED: data-theme="dark" + data-negro.
+// 'black' (Negro) es el oscuro con fondo negro puro para pantallas OLED.
 const isDark = (v) => v.theme === 'dark' || v.theme === 'black' || (v.theme !== 'light' && darkMQ.matches);
 function applyTheme() {
   const v = getView();
   const root = document.documentElement;
-  if (v.theme === 'light' || v.theme === 'dark') root.dataset.theme = v.theme;
-  else if (v.theme === 'black') root.dataset.theme = 'dark';
-  else delete root.dataset.theme;
-  root.toggleAttribute('data-negro', v.theme === 'black');
-  const dark = isDark(v);
-  const p = PALETTES[v.palette] || PALETTES.verde;
-  const [acc, accText] = dark ? p.dark : p.light;
-  root.style.setProperty('--accent', acc);
-  root.style.setProperty('--accent-text', accText);
+  const estilo = estiloActual(v);
+  root.dataset.estilo = estilo;
+  root.dataset.modo = v.theme === 'black' ? 'negro' : isDark(v) ? 'oscuro' : 'claro';
+  const link = document.getElementById('fuentes-estilo');
+  const href = `https://fonts.googleapis.com/css2?${ESTILOS[estilo].fuentes}&display=swap`;
+  if (link && link.href !== href) link.href = href;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = v.theme === 'black' ? '#000000' : dark ? '#101416' : acc;
+  if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#f2ede3';
 }
 darkMQ.addEventListener('change', () => { applyTheme(); if (ui.tab === 'reportes') render(); });
 
@@ -357,15 +360,19 @@ function renderViewPrefs() {
   const box = (label, on, onchange) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => onchange(e.target.checked) }), label);
   const seg = (opts, cur, onpick) => h('div', { class: 'seg', role: 'group', style: `grid-template-columns:repeat(${opts.length},1fr)` },
     opts.map(([k, label]) => h('button', { type: 'button', class: k === cur ? 'on' : '', 'aria-pressed': String(k === cur), text: label, onclick: () => onpick(k) })));
-  const pal = v.palette && PALETTES[v.palette] ? v.palette : 'verde';
-  const dark = isDark(v);
+  const estilo = estiloActual(v);
   root.replaceChildren(...[
-    h('div', { class: 'section-title', text: 'Tema' }),
+    h('div', { class: 'section-title', text: 'Estilo' }),
+    h('div', { class: 'estilos-opciones' }, Object.entries(ESTILOS).map(([k, e]) =>
+      h('button', { type: 'button', class: 'estilo-opcion', 'aria-pressed': String(k === estilo), onclick: () => {
+        try { localStorage.setItem('apps:estilo', k); } catch { /* sin almacenamiento */ }
+        setView({ estilo: k });
+      } },
+        h('span', { class: 'mini', style: `background:${e.muestra[0]}`, 'aria-hidden': 'true' },
+          h('i', { style: `background:${e.muestra[1]}` }), h('i', { style: `background:${e.muestra[2]}` }), h('i', { style: `background:${e.muestra[3]}` })),
+        h('span', { class: 'nombre-estilo', style: `font-family:${e.letra};font-weight:${e.peso}`, text: e.name })))),
+    h('div', { class: 'section-title', text: 'Modo' }),
     seg([['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro'], ['black', 'Negro']], v.theme || 'auto', (k) => setView({ theme: k })),
-    h('div', { class: 'section-title', text: 'Color' }),
-    h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Color principal' }, Object.entries(PALETTES).map(([k, p]) =>
-      h('button', { type: 'button', class: 'swatch' + (k === pal ? ' on' : ''), role: 'radio', 'aria-checked': String(k === pal), title: p.name, 'aria-label': p.name,
-        style: `--sw:${dark ? p.dark[0] : p.light[0]}`, onclick: () => setView({ palette: k }) }, h('span', { class: 'dot' }), h('span', { class: 'nm', text: p.name })))),
     h('div', { class: 'section-title', text: 'Privacidad' }),
     box('Abrir la app con los montos ocultos', !!v.privacyStart, (on) => setView({ privacyStart: on })),
     h('div', { class: 'section-title', text: 'Pestañas' }),
@@ -486,6 +493,29 @@ function renderInstallments(root, d) {
   })));
 }
 
+// Decoración de la tarjeta destacada: cada estilo muestra la suya (ver style.css).
+function decorado() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'decorado');
+  svg.setAttribute('viewBox', '0 0 220 150');
+  svg.setAttribute('aria-hidden', 'true');
+  const puntos = Array.from({ length: 21 }, (_, i) => `<circle cx="${70 + (i % 7) * 22}" cy="${22 + Math.floor(i / 7) * 20}" r="3"/>`).join('');
+  svg.innerHTML = `<g class="deco-sereno" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M40 150C80 105 125 70 205 22"/><path d="M98 98c-22-6-36-24-35-50 25 4 39 22 35 50z"/><path d="M132 72c-3-22 7-43 32-50 4 25-9 43-32 50z"/><path d="M126 106c18-14 43-14 58 4-18 14-43 14-58-4z"/></g>`
+    + `<g class="deco-daylight"><circle cx="160" cy="46" r="24"/><path d="M40 150l56-58 36 30 42-50 66 78z"/><path d="M96 150l64-50 34 22 46-26v54z"/></g>`
+    + `<g class="deco-panel">${puntos}</g>`;
+  return svg;
+}
+
+// Cuánto del presupuesto del mes llevas en una moneda (o null si no tienes presupuestos), igual que en Reportes.
+function monthBudgetPct(d, cur) {
+  const buds = d.budgets.filter((b) => b.currency === cur && d.catById.has(b.categoryId));
+  if (!buds.length) return null;
+  const ct = categoryTotals(d.movs, d.accById, monthOf(todayStr()), cur, 'gasto');
+  const total = buds.reduce((x, b) => x + b.amount, 0);
+  const gastado = buds.reduce((x, b) => x + (ct.get(b.categoryId) || 0), 0);
+  return total > 0 ? budgetState(gastado, total) : null;
+}
+
 function renderResumen(d) {
   const root = $('#resumen-body');
   root.replaceChildren();
@@ -498,18 +528,72 @@ function renderResumen(d) {
   }
   const net = netSummary(d.accounts, d.balances, d.debtTot, d.inv.totals);
   const totals = monthTotals(d.movs, d.accById, monthOf(todayStr()));
-  const cards = h('div', { class: 'cards' });
   const view = getView();
+  const visibles = Object.keys(net).filter((c) => !view.hiddenCurrencies.includes(c));
   const hiddenCur = Object.keys(net).filter((c) => view.hiddenCurrencies.includes(c));
-  for (const cur of Object.keys(net)) {
-    if (view.hiddenCurrencies.includes(cur)) continue;
+  const principal = visibles.includes('COP') ? 'COP' : visibles[0];
+  const curLabel = (cur) => (CURRENCIES[cur] ? CURRENCIES[cur].label : cur);
+  const ocultar = (cur) => visibles.length > 1 && h('button', { class: 'link-btn', type: 'button', text: 'Ocultar', 'aria-label': `Ocultar el total en ${cur}`,
+    onclick: () => setView({ hiddenCurrencies: [...new Set([...view.hiddenCurrencies, cur])] }) });
+
+  // Arriba: el neto en la tarjeta destacada, las acciones rápidas y cuatro cifras del mes.
+  if (principal) {
+    const n = net[principal];
+    const t = totals[principal] || { ingresos: 0, gastos: 0 };
+    root.append(h('div', { class: 'destacada' },
+      decorado(),
+      h('div', { class: 'destacada-texto' },
+        h('div', { class: 'row between' },
+          h('span', { class: 'etiqueta-destacada', text: `Neto · ${curLabel(principal)}` }), ocultar(principal)),
+        h('span', { class: 'destacada-cifra', text: formatMoney(n.net, principal) }),
+        h('span', { class: 'destacada-detalle', text: [
+          `Disponible ${formatMoney(n.assets, principal)}`,
+          n.inv ? `Inversiones ${formatMoney(n.inv, principal)}` : null,
+          n.toMe ? `Te deben ${formatMoney(n.toMe, principal)}` : null,
+          n.iOwe ? `Debes ${formatMoney(n.iOwe, principal)}` : null,
+        ].filter(Boolean).join(' · ') }))));
+
+    const goal = savingsGoals(d)[0];
+    const acciones = [
+      { nombre: 'Gasto', icono: '<path d="M12 5v14M5 12h14"/>', accion: () => openMovForm(null, { kind: 'gasto' }) },
+      { nombre: 'Ingreso', icono: '<path d="M12 19V5M6 11l6-6 6 6"/>', accion: () => openMovForm(null, { kind: 'ingreso' }) },
+      { nombre: 'Transferir', icono: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>', accion: () => openMovForm(null, { kind: 'transferencia' }) },
+      goal
+        ? { nombre: 'Aportar', icono: '<path d="M5 11h14v9H5zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3-6-1s4 1 6 1c2 0 6 1 6-1s-4-3-6 1"/>', accion: () => openMovForm(null, { kind: 'transferencia', toAccountId: goal.accountId, amount: '' }) }
+        : { nombre: 'Cuenta', icono: '<path d="M3 7h18v12H3zM3 11h18M7 15h3"/>', accion: () => openAccountForm() },
+    ];
+    root.append(h('nav', { class: 'acciones-rapidas', 'aria-label': 'Acciones rápidas' }, acciones.map((a) => {
+      const b = h('button', { type: 'button', class: 'accion-rapida', onclick: a.accion },
+        h('span', { class: 'accion-icono' }), h('span', { class: 'accion-nombre', text: a.nombre }));
+      b.firstChild.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${a.icono}</svg>`;
+      return b;
+    })));
+
+    const pres = monthBudgetPct(d, principal);
+    const mini = (etiqueta, cifra, detalle, extra) => h('div', { class: 'mini-app' },
+      h('span', { class: 'mini-etiqueta', text: etiqueta }),
+      h('span', { class: 'mini-cifra', text: cifra }),
+      extra || null,
+      detalle && h('span', { class: 'mini-detalle', text: detalle }));
+    const tarjetasCuenta = d.accounts.filter((a) => !a.archived && a.type === 'credito' && a.currency === principal);
+    const proxPago = tarjetasCuenta.map((a) => ({ a, c: d.cycles.get(a.id) })).filter((x) => x.c && x.c.toPay > 0)
+      .sort((x, y) => (x.c.due < y.c.due ? -1 : 1))[0];
+    root.append(h('div', { class: 'resumen-apps' },
+      mini('Gastos del mes', formatMoney(t.gastos, principal), pres ? `${Math.round(pres.pct * 100)} % del presupuesto` : null,
+        pres && h('span', { class: 'pista' }, h('span', { class: 'relleno' + (pres.pct > 1 ? ' mal' : pres.pct >= 0.8 ? ' cuidado' : ''), style: `width:${Math.min(1, pres.pct) * 100}%` }))),
+      mini('Ingresos del mes', formatMoney(t.ingresos, principal), null),
+      mini('Tarjetas', n.cards ? formatMoney(-n.cards, principal) : 'Sin deuda', proxPago ? `Pago ${proxPago.a.name} ${shortDate(proxPago.c.due)}` : (tarjetasCuenta.length ? 'Nada por pagar' : null)),
+      mini('Disponible', formatMoney(n.assets, principal), `${d.accounts.filter((a) => !a.archived && a.type !== 'credito' && a.currency === principal).length} cuentas`)));
+  }
+
+  // Las demás monedas (p. ej. dólares) en su tarjeta de siempre.
+  const cards = h('div', { class: 'cards' });
+  for (const cur of visibles) {
+    if (cur === principal) continue;
     const n = net[cur];
     const t = totals[cur] || { ingresos: 0, gastos: 0 };
     cards.append(h('div', { class: 'card' },
-      h('div', { class: 'row between' },
-        h('div', { class: 'cur', text: `Neto · ${CURRENCIES[cur] ? CURRENCIES[cur].label : cur}` }),
-        Object.keys(net).filter((c) => !view.hiddenCurrencies.includes(c)).length > 1 && h('button', { class: 'link-btn', type: 'button', text: 'Ocultar', 'aria-label': `Ocultar el total en ${cur}`,
-          onclick: () => setView({ hiddenCurrencies: [...new Set([...view.hiddenCurrencies, cur])] }) })),
+      h('div', { class: 'row between' }, h('div', { class: 'cur', text: `Neto · ${curLabel(cur)}` }), ocultar(cur)),
       h('div', { class: 'big', text: formatMoney(n.net, cur) }),
       h('div', { class: 'line' }, h('span', { text: 'Disponible' }), h('span', { text: formatMoney(n.assets, cur) })),
       n.cards !== 0 && h('div', { class: 'line' }, h('span', { text: 'Tarjetas' }), h('span', { text: formatMoney(n.cards, cur) })),
@@ -522,7 +606,7 @@ function renderResumen(d) {
   if (cards.children.length) root.append(cards);
   if (hiddenCur.length) {
     root.append(h('div', { class: 'row wrap', style: 'margin:-4px 0 10px' }, hiddenCur.map((cur) =>
-      h('button', { class: 'btn', type: 'button', text: `Mostrar total en ${CURRENCIES[cur] ? CURRENCIES[cur].label : cur}`,
+      h('button', { class: 'btn', type: 'button', text: `Mostrar total en ${curLabel(cur)}`,
         onclick: () => setView({ hiddenCurrencies: view.hiddenCurrencies.filter((x) => x !== cur) }) }))));
   }
 

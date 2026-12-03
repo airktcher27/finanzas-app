@@ -1,0 +1,93 @@
+/* Apps de Mateo — temas.css
+   Módulo común de apariencia: 3 estilos × 3 modos.
+   Uso: <html data-estilo="sereno|daylight|panel" data-modo="claro|oscuro|negro">
+   Solo define variables: cada app las conecta con sus propios nombres (ver el puente al inicio de estilos.css).
+   Los valores salen del sistema de diseño "Apps de Mateo"; si cambias uno allá, cámbialo aquí. */
+
+/* ---------- Estructura común (no cambia con el tema) ---------- */
+:root {
+  --space-1: 4px; --space-2: 8px; --space-3: 12px;
+  --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --radius-pill: 999px;
+}
+
+/* ---------- Sereno ---------- */
+[data-estilo="sereno"] {
+  --font-display: Fraunces, Georgia, serif;
+  --font-body: Manrope, system-ui, sans-serif;
+  --font-numeros: Fraunces, Georgia, serif;
+  --radius-card: 26px; --radius-control: 20px;
+  --tracking-etiqueta: 0.2em;
+}
+[data-estilo="sereno"][data-modo="claro"] {
+  color-scheme: light;
+  --bg: #f2ede3; --surface: #fbf8f2; --surface-2: #e3e6d6;
+  --ink: #23291f; --muted: #5e6357; --line: #e2dacb;
+  --accent: #33452f; --on-accent: #f2ede3; --accent-soft: #dce3d0;
+  --highlight: #8da27e; --warm: #c9a26b; --ok: #3d7339; --alert: #b5462e;
+}
+[data-estilo="sereno"][data-modo="oscuro"],
+[data-estilo="sereno"][data-modo="negro"] {
+  color-scheme: dark;
+  --bg: #1a1d18; --surface: #23271f; --surface-2: #2d3328;
+  --ink: #ece8dd; --muted: #a6a898; --line: #363c31;
+  --accent: #a9c29a; --on-accent: #172014; --accent-soft: #2f3a2a;
+  --highlight: #7e9670; --warm: #d9b57f; --ok: #7db874; --alert: #e07a5f;
+}
+[data-estilo="sereno"][data-modo="negro"] {
+  --bg: #000000; --surface: #0e100d; --surface-2: #181b16; --line: #22261f;
+}
+
+/* ---------- Daylight ---------- */
+[data-estilo="daylight"] {
+  --font-display: Outfit, system-ui, sans-serif;
+  --font-body: Outfit, system-ui, sans-serif;
+  --font-numeros: Outfit, system-ui, sans-serif;
+  --radius-card: 28px; --radius-control: 22px;
+  --tracking-etiqueta: 0.24em;
+}
+[data-estilo="daylight"][data-modo="claro"] {
+  color-scheme: light;
+  --bg: #f7f5f0; --surface: #ffffff; --surface-2: #e6e8f8;
+  --ink: #1d2252; --muted: #565b80; --line: #e8e6ef;
+  --accent: #1d2252; --on-accent: #ffffff; --accent-soft: #dadff6;
+  --highlight: #7c84d6; --warm: #f7de7e; --ok: #2f7349; --alert: #c2492f;
+}
+[data-estilo="daylight"][data-modo="oscuro"],
+[data-estilo="daylight"][data-modo="negro"] {
+  color-scheme: dark;
+  --bg: #14162b; --surface: #1d2040; --surface-2: #2a2e58;
+  --ink: #ecedfa; --muted: #a3a7cc; --line: #2e3263;
+  --accent: #f7de7e; --on-accent: #14162b; --accent-soft: #2a2e58;
+  --highlight: #9ea5ec; --warm: #f7de7e; --ok: #6fc08f; --alert: #ef8a6e;
+}
+[data-estilo="daylight"][data-modo="negro"] {
+  --bg: #000000; --surface: #0c0d1a; --surface-2: #171932; --line: #1f2242;
+}
+
+/* ---------- Panel ---------- */
+[data-estilo="panel"] {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Space Grotesk", system-ui, sans-serif;
+  --font-numeros: DotGothic16, ui-monospace, monospace;
+  --radius-card: 20px; --radius-control: 12px;
+  --tracking-etiqueta: 0.12em;
+}
+[data-estilo="panel"][data-modo="claro"] {
+  color-scheme: light;
+  --bg: #e4e6d3; --surface: #f4f5ea; --surface-2: #d6d9c2;
+  --ink: #1e201b; --muted: #4a4d40; --line: #c6c9b0;
+  --accent: #ee6b2f; --on-accent: #161714; --accent-soft: #f6d3bf;
+  --highlight: #23241f; --warm: #e8c547; --ok: #3e7b45; --alert: #b23a1e;
+}
+[data-estilo="panel"][data-modo="oscuro"],
+[data-estilo="panel"][data-modo="negro"] {
+  color-scheme: dark;
+  --bg: #161714; --surface: #23241f; --surface-2: #2e2f29;
+  --ink: #ecebe4; --muted: #a3a499; --line: #34352f;
+  --accent: #ee6b2f; --on-accent: #161714; --accent-soft: #3a2a20;
+  --highlight: #d6d9c2; --warm: #e8c547; --ok: #8cc084; --alert: #f08a5d;
+}
+[data-estilo="panel"][data-modo="negro"] {
+  --bg: #000000; --surface: #111210; --surface-2: #1c1d19; --line: #262722;
+}

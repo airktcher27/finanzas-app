@@ -1,25 +1,40 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-estilo="sereno" data-modo="claro">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#f2ede3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Finanzas">
   <title>Finanzas</title>
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" id="fuentes-estilo" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Manrope:wght@400;500;600;700&display=swap">
   <script>
-    // Aplica el tema antes de pintar para que no parpadee (app.js lo vuelve a aplicar al iniciar).
+    // Aplica estilo y modo antes de pintar para que no parpadee (app.js lo vuelve a aplicar al iniciar).
+    // El estilo se comparte con tus otras apps en este dispositivo (apps:estilo) salvo que elijas otro aquí.
     try {
+      const FUENTES = {
+        sereno: 'family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Manrope:wght@400;500;600;700',
+        daylight: 'family=Outfit:wght@300;400;500;600',
+        panel: 'family=Space+Grotesk:wght@400;500;600;700&family=DotGothic16',
+      };
       const v = JSON.parse(localStorage.getItem('finanzas.view') || '{}');
       const raiz = document.documentElement;
-      if (v.theme === 'light' || v.theme === 'dark') raiz.dataset.theme = v.theme;
-      else if (v.theme === 'black') { raiz.dataset.theme = 'dark'; raiz.dataset.negro = ''; }
+      const pedido = v.estilo || localStorage.getItem('apps:estilo');
+      const estilo = FUENTES[pedido] ? pedido : 'sereno';
+      const modo = v.theme === 'light' ? 'claro' : v.theme === 'dark' ? 'oscuro' : v.theme === 'black' ? 'negro'
+        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+      raiz.dataset.estilo = estilo;
+      raiz.dataset.modo = modo;
+      document.getElementById('fuentes-estilo').href = 'https://fonts.googleapis.com/css2?' + FUENTES[estilo] + '&display=swap';
     } catch {}
   </script>
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="temas.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
