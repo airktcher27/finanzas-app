@@ -2,6 +2,9 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.15.3 · Saltos de línea.** Separa los avisos con cualquier salto de línea (Android, Windows o los raros) además de
+> la fecha. El error de 0.15.1 venía de los segundos de la fecha, no del Enter de la macro: el Enter está bien.
+
 > **0.15.2 · Archivo real de la macro.** Lee la fecha con segundos («2026-12-12 15:29:44») y separa los avisos aunque
 > la macro los haya escrito pegados en una sola línea. Si ya tenías en la bandeja un aviso con varios pegados, al cargar
 > el archivo otra vez se cambia por los avisos separados.

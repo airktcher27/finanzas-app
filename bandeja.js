@@ -107,7 +107,7 @@ export function leerAviso({ texto = '', titulo = '', app = '', fecha = '' } = {}
 const LINEA_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::\d{2})?)?\s*\|/;
 const PEGADOS_RE = /\s+(?=\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?\s*\|)/g;
 export function partirLote(texto) {
-  const lineas = String(texto || '').replace(/^﻿/, '').replace(PEGADOS_RE, '\n').split(/\r?\n/);
+  const lineas = String(texto || '').replace(/^﻿/, '').replace(PEGADOS_RE, '\n').split(/\r\n|[\r\n\u0085\u2028\u2029]/);
   if (!lineas.some((l) => LINEA_RE.test(l))) {
     const t = lineas.join('\n').trim();
     return t ? [{ fecha: '', app: '', titulo: '', texto: t }] : [];

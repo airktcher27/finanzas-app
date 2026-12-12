@@ -141,7 +141,9 @@ assert.deepEqual(emparejar([iNu, iNq]), [['x', 'y']]);
 assert.equal(mezclado({ texto: pegado }).length, 2);
 assert.equal(partirLote(pegado.split('|').slice(3).join('|')).length, 2);
 assert.equal(mezclado({ texto: 'Te enviaron $100.' }), null);
-ok('parte los avisos pegados de la macro (con segundos) y arma la transferencia Nu → Nequi');
+const [l1, l2] = [pegado.slice(0, pegado.indexOf(' 2026-12-12 15:29:44|Nequi')), pegado.slice(pegado.indexOf('2026-12-12 15:29:44|Nequi'))];
+for (const salto of ['\n', '\r\n', '\r', '\u2028', '\n\n']) assert.equal(partirLote(l1 + salto + l2 + salto).length, 2, JSON.stringify(salto));
+ok('parte los avisos pegados o con cualquier salto de línea de la macro (con segundos) y arma la transferencia Nu → Nequi');
 
 const ahora = Date.parse('2026-12-31T00:00:00Z');
 const regs = [
