@@ -2,6 +2,23 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.15.0 · Bandeja «Por revisar».** Los avisos de tus bancos (Nequi, Nu, Rappi y otros) entran a una bandeja y tú decides:
+> **Anotar** (con la cuenta y la categoría que sugiere), **Editar** o **Descartar**. Tres formas de llenarla:
+> 1. **Compartir a Finanzas**: en el celular, comparte el texto de un aviso o comprobante y elige Finanzas
+>    (hay que tener la app instalada; si no aparece en la lista, ábrela una vez después de actualizar).
+> 2. **Pegar avisos**: Movimientos → *Avisos del banco* → *Pegar avisos*.
+> 3. **Cargar archivo de la macro**: el archivo que va llenando la macro de MacroDroid (abajo), una línea por aviso.
+>
+> Lo que la bandeja hace por ti: marca *Parece ya registrado* si ya hay un movimiento igual (±2 días), propone una
+> **transferencia** cuando ve la salida de una cuenta tuya y la entrada en otra, recuerda la categoría que eliges para cada comercio
+> (como el importador) y ofrece *Anotar los listos* de una vez. **Nunca guarda avisos con códigos, claves ni tokens**, y los avisos
+> revisados se borran solos a los 30 días. El ícono de la app (mantener presionado) trae dos atajos: *Nuevo gasto* y *Por revisar*.
+>
+> **Macro de prueba (MacroDroid, gratis).** Disparador *Notificación recibida* → apps Nequi, Nu y Rappi → *Excluye* «código», «clave».
+> Acción *Archivos → Escribir en archivo*, modo **Agregar**, archivo `avisos-banco.txt`, con el texto
+> `fecha hora|app|título|texto` usando el menú «…» de texto mágico (fecha como AAAA-MM-DD). En HyperOS: batería *Sin restricciones*,
+> *Inicio automático* activado y candado en recientes. El archivo nunca sale del celular hasta que tú lo cargas en Finanzas.
+
 > **0.14.1:** si pides sincronizar justo mientras la app limpia el historial o ya está sincronizando, ahora lo repite apenas termina (antes se ignoraba y un cambio podía quedarse sin subir hasta la siguiente vez).
 
 > **0.14.0 · Profesión.** Pestaña nueva (se puede ocultar en Ajustes → Vista) con dos partes:

@@ -18,8 +18,10 @@ import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTi
 import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER } from './portfolio.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 import { renderProfesion } from './vista-profesion.js';
+import { abrirBandeja, agregarAvisos, resultadoTexto, limpiezaBandeja, tarjetaResumen, pendientes } from './vista-bandeja.js';
+import { partirLote } from './bandeja.js';
 
-const VERSION = '0.14.1 (profesión)';
+const VERSION = '0.15.0 (bandeja)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -243,6 +245,7 @@ async function loadData() {
   const importProfiles = new Map(live(all, 'config').filter((r) => r.id.startsWith('import-')).map((r) => [r.id.slice(7), r]));
   const goals = live(all, 'metas');
   const profesion = all.filter((r) => r.col === 'profesion' && !r.deleted);
+  const bandeja = all.filter((r) => r.col === 'bandeja');
   const cycles = new Map();
   for (const a of accounts) {
     if (a.type !== 'credito' || a.archived) continue;
@@ -273,6 +276,7 @@ async function loadData() {
     importProfiles,
     goals,
     profesion,
+    bandeja,
     cycles,
     debtTot: debtTotals(debts, abonos),
     balances: accountBalances(accounts, movs, flows),
@@ -581,6 +585,7 @@ function renderResumen(d) {
       b.firstChild.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${a.icono}</svg>`;
       return b;
     })));
+    tarjetaResumen(root, bandejaCtx());
 
     const pres = monthBudgetPct(d, principal);
     const mini = (etiqueta, cifra, detalle, extra) => h('div', { class: 'mini-app' },
@@ -920,7 +925,9 @@ function renderMovs(d) {
   const selectableShown = list.some((m) => !m.virtual && ['gasto', 'ingreso', 'transferencia'].includes(m.kind));
   if (!ui.selecting) {
     root.append(h('div', { class: 'row between', style: 'margin:-4px 0 4px' },
-      h('button', { class: 'link-btn', type: 'button', text: '⇪ Importar extracto', onclick: () => openImport() }),
+      h('span', { class: 'row', style: 'gap:12px' },
+        h('button', { class: 'link-btn', type: 'button', text: '⇪ Importar extracto', onclick: () => openImport() }),
+        h('button', { class: 'link-btn', type: 'button', text: pendientes(d).length ? `Avisos del banco (${pendientes(d).length})` : 'Avisos del banco', onclick: () => abrirBandeja(bandejaCtx()) })),
       selectableShown ? h('button', { class: 'link-btn', type: 'button', text: 'Seleccionar varios', onclick: () => { ui.selecting = true; ui.sel = new Set(); render(); } }) : h('span')));
   }
   if (!list.length) {
@@ -2310,6 +2317,26 @@ function openBudgetForm(cur) {
       h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
 }
 
+// Lo que la bandeja «Por revisar» necesita de la app.
+function bandejaCtx() {
+  return {
+    h, d: ui.data, datos: () => ui.data, openSheet, closeSheet, saveRecords, formatMoney, toInput, openMovForm, todayStr, shortDate,
+  };
+}
+
+// Llegadas desde fuera: compartir a Finanzas (?texto=…) y los atajos del ícono (?accion=gasto, ?ver=bandeja).
+async function atenderEnlace() {
+  const q = new URLSearchParams(location.search);
+  if (![...q.keys()].length) return;
+  history.replaceState(null, '', location.pathname);
+  const compartido = [q.get('titulo'), q.get('texto'), q.get('enlace')].filter(Boolean).join('\n').trim();
+  if (compartido) {
+    const res = await agregarAvisos(bandejaCtx(), partirLote(compartido), 'compartido');
+    abrirBandeja(bandejaCtx(), resultadoTexto(res));
+  } else if (q.get('accion') === 'gasto') openMovForm(null, { kind: 'gasto' });
+  else if (q.get('ver') === 'bandeja') abrirBandeja(bandejaCtx());
+}
+
 const shortDate = (ds) => {
   const [y, mo, d] = ds.split('-').map(Number);
   return new Date(y, mo - 1, d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
@@ -2409,7 +2436,8 @@ async function createSuggested() {
   setStatus('Cuentas creadas con saldo en cero. Toca cada una para poner su saldo inicial (o la deuda, en las tarjetas).', 'ok');
 }
 
-async function openMovForm(existing, preset) {
+// alGuardar(rec): se llama tras guardar un movimiento nuevo (la bandeja lo usa para marcar el aviso como anotado).
+async function openMovForm(existing, preset, alGuardar) {
   const d = ui.data;
   if (!d) return;
   const usable = d.accounts.filter((a) => !a.archived || (existing && (existing.accountId === a.id || existing.toAccountId === a.id)));
@@ -2514,6 +2542,7 @@ async function openMovForm(existing, preset) {
     await store.setMeta('lastAccount', s.accountId);
     closeSheet();
     await saveRecord(rec);
+    if (alGuardar) await alGuardar(rec);
   }
 
   function build() {
@@ -3203,12 +3232,15 @@ async function init() {
   await seedDefaults();
   await registerDevice();
   await purgeTrash(false);
+  const viejos = limpiezaBandeja(await store.getAllRecords());
+  if (viejos.length) await store.putRecords(viejos.map((r) => ({ ...r, updatedAt: Date.now(), dev: deviceId })));
   bindUi();
   setMoneyHidden(!!getView().privacyStart);
   setPrivacy(!!getView().privacyStart);
   fillCfgForm();
   await render();
   await showIdleStatus();
+  await atenderEnlace().catch((e) => setStatus('No se pudo abrir el aviso: ' + (e.message || e), 'err'));
   if (isConfigured()) doSync(false);
   else await showTab('ajustes');
 
