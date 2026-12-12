@@ -49,7 +49,7 @@ export function montoDe(texto) {
 }
 
 // Comercio o persona: lo que sigue a "en", "a", "de" o "para" cerca del monto.
-const CORTE = /\s+(por|con|el|la|desde|hoy|ayer|a las|el dia|fecha|ref|referencia|aprobad[ao]|exitos[ao])\b|[.,;:!|()\n]|\s+-\s+|$/i;
+const CORTE = /\s+(por|con|el|la|desde|hoy|ayer|a las|el dia|fecha|ref|referencia|aprobad[ao]|exitos[ao]|en (su|tu) (cuenta|bolsillo|llave))\b|[.,;:!|()\n]|\s+-\s+|$/i;
 function comercioDe(texto, monto) {
   const t = String(texto || '').replace(/\s+/g, ' ');
   const zonas = monto ? [t.slice(monto.index + monto.length), t.slice(0, monto.index)] : [t];
@@ -66,6 +66,14 @@ function comercioDe(texto, monto) {
   return '';
 }
 
+// Banco de destino: "en su cuenta de Nequi", "a tu cuenta Nu", "a su llave de Rappi". Ese banco no es
+// el que manda el aviso (Nu avisa que enviaste plata a una cuenta de Nequi).
+const DESTINO_RE = /\b(?:en|a)\s+(?:su|tu)\s+(?:cuenta|bolsillo|llave|deposito)\s+(?:de\s+|en\s+)?([^.;|\n]{2,40})/i;
+function destinoDe(texto) {
+  const m = DESTINO_RE.exec(String(texto || ''));
+  return m ? { id: fuenteDe('', m[1]), frase: m[0] } : { id: '', frase: '' };
+}
+
 // Lee un aviso. Devuelve null si no trae monto o si es un código o clave.
 export function leerAviso({ texto = '', titulo = '', app = '', fecha = '' } = {}) {
   const todo = [titulo, texto].filter(Boolean).join('. ');
@@ -77,13 +85,15 @@ export function leerAviso({ texto = '', titulo = '', app = '', fecha = '' } = {}
   const ingreso = INGRESO_RE.test(f);
   const gasto = GASTO_RE.test(f);
   const kind = ingreso && !/\b(compraste|pagaste|enviaste|transferiste|retiraste)\b/.test(f) ? 'ingreso' : 'gasto';
+  const destino = destinoDe(todo);
   const tarjeta = CREDITO_RE.test(f) && !/\bpago (de|a) (tu )?tarjeta\b/.test(f) ? 'credito' : DEBITO_RE.test(f) ? 'debito' : '';
   return {
     kind,
     amount: monto.amount,
     currency: monto.currency,
-    comercio: comercioDe(base, montoDe(base)),
-    fuente: fuenteDe(app, todo),
+    comercio: comercioDe(base, montoDe(base)) || (base === titulo ? comercioDe(texto, null) : ''),
+    fuente: fuenteDe(app, destino.frase ? todo.replace(destino.frase, ' ') : todo),
+    destino: destino.id,
     tarjeta,
     fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : '',
     seguro: ingreso || gasto,
@@ -160,6 +170,10 @@ export const patronDe = (comercio) => merchantKey(comercio);
 
 // ¿El comercio es una de tus cuentas? ("Enviaste $50.000 a Nequi" desde Nu) → posible transferencia.
 export function cuentaPropiaEn(lectura, accounts, desdeId) {
+  if (lectura.kind === 'gasto' && lectura.destino) {
+    const d = sugerirCuenta({ ...lectura, fuente: lectura.destino, tarjeta: 'debito', comercio: '' }, accounts.filter((a) => a.id !== desdeId));
+    if (d) return d;
+  }
   const c = fold(lectura.comercio);
   if (!c) return null;
   for (const a of accounts) {

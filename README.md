@@ -2,6 +2,10 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.15.1 · Avisos reales de Nu y Nequi.** Con los avisos de una prueba real (Nu → Nequi por Bre-B), la bandeja entiende
+> «Le enviaste … en su cuenta de Nequi» como un envío **desde Nu hacia Nequi** (antes podía tomar a Nequi como el banco que avisa)
+> y junta los dos avisos en una sola transferencia. Si pegas el aviso de Nequi sin decir de qué app es, toma la cuenta de la otra mitad.
+
 > **0.15.0 · Bandeja «Por revisar».** Los avisos de tus bancos (Nequi, Nu, Rappi y otros) entran a una bandeja y tú decides:
 > **Anotar** (con la cuenta y la categoría que sugiere), **Editar** o **Descartar**. Tres formas de llenarla:
 > 1. **Compartir a Finanzas**: en el celular, comparte el texto de un aviso o comprobante y elige Finanzas

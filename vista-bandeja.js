@@ -76,7 +76,19 @@ function preparar(ctx) {
     const duplicado = acc ? markDuplicates([{ date: fecha, amount: lec.amount, kind }], d.realMovs, acc.id)[0].duplicate : false;
     const propia = kind === 'gasto' && acc ? cuentaPropiaEn(lec, d.accounts, acc.id) : null;
     return { r, id: r.id, lec, kind, amount: lec.amount, currency: lec.currency, accountId, acc, categoryId, catSug, manual: e.categoryId !== undefined && e.categoryId !== catSug, fecha, duplicado, propia };
-  }).sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.r.recibido || 0) - (a.r.recibido || 0)));
+  });
+  // Un ingreso sin cuenta (p. ej. pegado sin decir de qué app) que coincide con un envío a una de tus
+  // cuentas («Le enviaste … en su cuenta de Nequi»): es la otra mitad de la transferencia.
+  for (const it of items) {
+    if (it.kind !== 'ingreso' || it.accountId || (elecciones.get(it.id) || {}).accountId !== undefined) continue;
+    const g = items.find((x) => x.kind === 'gasto' && x.propia && x.amount === it.amount && x.currency === it.currency
+      && x.propia.currency === it.currency && Math.abs(Date.parse(x.fecha) - Date.parse(it.fecha)) <= 864e5);
+    if (!g) continue;
+    it.accountId = g.propia.id;
+    it.acc = g.propia;
+    it.duplicado = markDuplicates([{ date: it.fecha, amount: it.amount, kind: 'ingreso' }], d.realMovs, it.acc.id)[0].duplicate;
+  }
+  items.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.r.recibido || 0) - (a.r.recibido || 0)));
   const pares = emparejar(items);
   return { items, pares };
 }

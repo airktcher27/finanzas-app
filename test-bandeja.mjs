@@ -108,6 +108,24 @@ const pares = emparejar([
 assert.deepEqual(pares, [['g1', 'i1']]);
 ok('junta un gasto y un ingreso iguales en dos cuentas tuyas como transferencia');
 
+// Avisos reales (12 dic 2026): Nu → Nequi por Bre-B. Nu nombra a Nequi como destino, no como quien avisa.
+const nequiReal = { app: 'Nequi Colombia', titulo: 'Te enviaron plata por Bre-B', texto: 'Te enviaron $1.000. Entra a tu app y revisa tu saldo.', fecha: '2026-12-12' };
+const nuReal = { app: 'Nubank', titulo: 'Enviaste $1.000,00', texto: 'Le enviaste a Mat**** Ber***** Ram****** en su cuenta de Nequi S.A. CF.', fecha: '2026-12-12' };
+for (const conApp of [true, false]) {
+  const quitar = (a) => (conApp ? a : { ...a, app: '' });
+  const lq = leerAviso(quitar(nequiReal));
+  const ln = leerAviso(quitar(nuReal));
+  assert.equal(lq.kind, 'ingreso'); assert.equal(lq.amount, 1000);
+  assert.equal(ln.kind, 'gasto'); assert.equal(ln.amount, 1000); assert.equal(ln.destino, 'nequi');
+  assert.equal(ln.fuente, conApp ? 'nu' : '');
+  if (conApp) {
+    assert.equal(sugerirCuenta(lq, accounts).id, 'nq');
+    assert.equal(sugerirCuenta(ln, accounts).id, 'nud');
+    assert.equal(cuentaPropiaEn(ln, accounts, 'nud').id, 'nq');
+  }
+}
+ok('lee los avisos reales de Nu y Nequi ($1.000 y $1.000,00) y ve a Nequi como destino');
+
 const ahora = Date.parse('2026-12-31T00:00:00Z');
 const regs = [
   { col: 'bandeja', id: 'a', estado: 'hecho', revisado: Date.parse('2026-11-01T00:00:00Z') },
