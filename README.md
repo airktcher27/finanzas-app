@@ -2,6 +2,8 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.14.1:** si pides sincronizar justo mientras la app limpia el historial o ya está sincronizando, ahora lo repite apenas termina (antes se ignoraba y un cambio podía quedarse sin subir hasta la siguiente vez).
+
 > **0.14.0 · Profesión.** Pestaña nueva (se puede ocultar en Ajustes → Vista) con dos partes:
 > la **ruta del egresado** (grado → tarjeta profesional de Colpsic → RUT → afiliación como independiente → ReTHUS y REPS si haces clínica
 > → primera PILA → renta), cada paso con fecha sugerida a partir de tu fecha de grado, nota, casilla de hecho y sus fuentes oficiales;

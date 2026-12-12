@@ -19,7 +19,7 @@ import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, hist
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 import { renderProfesion } from './vista-profesion.js';
 
-const VERSION = '0.14.0 (profesión)';
+const VERSION = '0.14.1 (profesión)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -3014,11 +3014,25 @@ async function maybeCompact(gh, force = false) {
     return null;
   } finally {
     compacting = false;
+    repetirSiQuedoPendiente();
   }
 }
 
+// Si piden sincronizar mientras ya hay una sincronización o una limpieza en curso, no se descarta:
+// se repite apenas termine (así un cambio hecho justo en ese momento no espera a la próxima vez).
+let syncAgain = null; // null, o { interactive }
+function repetirSiQuedoPendiente() {
+  if (!syncAgain || syncing || compacting) return;
+  const { interactive } = syncAgain;
+  syncAgain = null;
+  setTimeout(() => doSync(interactive), 500);
+}
+
 async function doSync(interactive) {
-  if (syncing || compacting) return;
+  if (syncing || compacting) {
+    syncAgain = { interactive: !!interactive || !!syncAgain?.interactive };
+    return;
+  }
   if (!isConfigured()) {
     if (interactive) {
       await showTab('ajustes');
@@ -3048,6 +3062,7 @@ async function doSync(interactive) {
   } finally {
     syncing = false;
     $('#btn-sync').disabled = false;
+    repetirSiQuedoPendiente();
   }
 }
 
