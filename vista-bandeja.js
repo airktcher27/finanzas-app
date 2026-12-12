@@ -1,7 +1,7 @@
 // Bandeja «Por revisar»: los avisos de tus bancos (compartidos, pegados o del archivo de la macro)
 // esperan aquí hasta que los anotas como movimiento o los descartas. Usa los estilos del importador.
 import {
-  leerAviso, partirLote, idAviso, sugerirCuenta, sugerirCategoria, patronDe, cuentaPropiaEn, emparejar, esSecreto, limpiables, FUENTES,
+  leerAviso, partirLote, idAviso, mezclado, sugerirCuenta, sugerirCategoria, patronDe, cuentaPropiaEn, emparejar, esSecreto, limpiables, FUENTES,
 } from './bandeja.js';
 import { markDuplicates } from './importer.js';
 
@@ -12,23 +12,35 @@ export const pendientes = (d) => d.bandeja.filter((r) => !r.deleted && r.estado 
 const elecciones = new Map();
 
 // Guarda avisos nuevos. Devuelve cuántos entraron y por qué se saltó el resto.
-export async function agregarAvisos(ctx, avisos, origen) {
+export async function agregarAvisos(ctx, lista, origen) {
+  let avisos = lista;
   const { d, saveRecords, todayStr } = ctx;
   const ya = new Set(d.bandeja.map((r) => r.id));
-  const res = { nuevos: 0, repetidos: 0, sinMonto: 0, secretos: 0 };
+  const nuevosIds = new Set();
+  const res = { nuevos: 0, repetidos: 0, sinMonto: 0, secretos: 0, repartidos: 0 };
   const recs = [];
+  // Avisos que quedaron pegados en uno solo (macro sin salto de línea): se reemplazan por los separados.
+  for (const r of d.bandeja) {
+    if (r.deleted || r.estado !== 'pendiente') continue;
+    const partes = mezclado(r);
+    if (!partes) continue;
+    recs.push({ ...r, estado: 'descartado', revisado: Date.now(), movId: '', origen: (r.origen || '') + ' repartido' });
+    avisos = [...partes, ...avisos];
+    res.repartidos++;
+  }
   for (const a of avisos) {
     if (esSecreto([a.titulo, a.texto].join(' '))) { res.secretos++; continue; }
     if (!leerAviso(a)) { res.sinMonto++; continue; }
     const id = idAviso(a);
-    if (ya.has(id)) { res.repetidos++; continue; }
+    if (ya.has(id)) { if (!nuevosIds.has(id)) res.repetidos++; continue; }
     ya.add(id);
+    nuevosIds.add(id);
     recs.push({
       col: 'bandeja', id, fecha: a.fecha || todayStr(), hora: a.hora || '', app: (a.app || '').slice(0, 60),
       titulo: (a.titulo || '').slice(0, 200), texto: (a.texto || '').slice(0, 1000), estado: 'pendiente', recibido: Date.now(), origen, deleted: false,
     });
   }
-  res.nuevos = recs.length;
+  res.nuevos = recs.filter((r) => r.estado === 'pendiente').length;
   if (recs.length) await saveRecords(recs);
   return res;
 }
@@ -38,6 +50,7 @@ export function resultadoTexto(res) {
   partes.push(res.nuevos === 1 ? '1 aviso nuevo en la bandeja' : `${res.nuevos} avisos nuevos en la bandeja`);
   if (res.repetidos) partes.push(`${res.repetidos} ya estaba${res.repetidos === 1 ? '' : 'n'}`);
   if (res.sinMonto) partes.push(`${res.sinMonto} sin monto (no son movimientos)`);
+  if (res.repartidos) partes.push(res.repartidos === 1 ? 'separé 1 aviso que venía con otros pegados' : `separé ${res.repartidos} avisos que venían con otros pegados`);
   if (res.secretos) partes.push(`${res.secretos} con código o clave: no se guardó${res.secretos === 1 ? '' : 'ron'}`);
   return partes.join(' · ') + '.';
 }

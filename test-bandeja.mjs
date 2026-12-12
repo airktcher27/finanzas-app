@@ -1,7 +1,7 @@
 // Pruebas de la bandeja «Por revisar». Correr con: node test-bandeja.mjs
 // Los avisos de ejemplo son inventados (con la forma típica de un aviso de banco), no copiados de nadie.
 import assert from 'node:assert/strict';
-import { leerAviso, partirLote, idAviso, sugerirCuenta, sugerirCategoria, cuentaPropiaEn, emparejar, montoDe, esSecreto, fuenteDe, limpiables } from './bandeja.js';
+import { leerAviso, partirLote, idAviso, sugerirCuenta, sugerirCategoria, cuentaPropiaEn, emparejar, mezclado, montoDe, esSecreto, fuenteDe, limpiables } from './bandeja.js';
 
 let n = 0;
 const ok = (s) => console.log(`  ok ${++n}. ${s}`);
@@ -125,6 +125,23 @@ for (const conApp of [true, false]) {
   }
 }
 ok('lee los avisos reales de Nu y Nequi ($1.000 y $1.000,00) y ve a Nequi como destino');
+
+// Archivo real de la macro (12 dic 2026): fecha con segundos y dos avisos pegados en una línea.
+const pegado = '2026-12-12 15:29:44|Nubank|Enviaste $100,00|Le enviaste a Mat**** Ber***** Ram****** en su cuenta de Nequi S.A. CF. 2026-12-12 15:29:44|Nequi Colombia|Te enviaron plata por Bre-B|Te enviaron $100. Entra a tu app y revisa…';
+const partidos = partirLote(pegado);
+assert.equal(partidos.length, 2);
+assert.deepEqual(partidos.map((a) => [a.fecha, a.hora, a.app]), [['2026-12-12', '15:29', 'Nubank'], ['2026-12-12', '15:29', 'Nequi Colombia']]);
+const [pNu, pNq] = partidos.map((a) => leerAviso(a));
+assert.deepEqual([pNu.kind, pNu.amount, pNu.fuente, pNu.destino], ['gasto', 100, 'nu', 'nequi']);
+assert.deepEqual([pNq.kind, pNq.amount, pNq.fuente], ['ingreso', 100, 'nequi']);
+const iNu = { id: 'x', kind: 'gasto', accountId: sugerirCuenta(pNu, accounts).id, amount: 100, currency: 'COP', fecha: '2026-12-12' };
+const iNq = { id: 'y', kind: 'ingreso', accountId: sugerirCuenta(pNq, accounts).id, amount: 100, currency: 'COP', fecha: '2026-12-12' };
+assert.deepEqual([iNu.accountId, iNq.accountId], ['nud', 'nq']);
+assert.deepEqual(emparejar([iNu, iNq]), [['x', 'y']]);
+assert.equal(mezclado({ texto: pegado }).length, 2);
+assert.equal(partirLote(pegado.split('|').slice(3).join('|')).length, 2);
+assert.equal(mezclado({ texto: 'Te enviaron $100.' }), null);
+ok('parte los avisos pegados de la macro (con segundos) y arma la transferencia Nu → Nequi');
 
 const ahora = Date.parse('2026-12-31T00:00:00Z');
 const regs = [

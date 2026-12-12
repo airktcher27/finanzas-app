@@ -101,11 +101,13 @@ export function leerAviso({ texto = '', titulo = '', app = '', fecha = '' } = {}
 }
 
 // Un texto pegado o un archivo de la macro → lista de avisos { fecha, app, titulo, texto }.
-// Formato de la macro: "AAAA-MM-DD HH:MM|App|Título|Texto" (una línea por aviso).
+// Formato de la macro: "AAAA-MM-DD HH:MM[:SS]|App|Título|Texto" (una línea por aviso).
+// Si la macro no puso salto de línea, los avisos vienen pegados: se parte antes de cada "fecha|".
 // Una línea que no empieza por fecha se suma al aviso anterior. Sin formato, todo es un solo aviso.
-const LINEA_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?\s*\|/;
+const LINEA_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::\d{2})?)?\s*\|/;
+const PEGADOS_RE = /\s+(?=\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?\s*\|)/g;
 export function partirLote(texto) {
-  const lineas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/);
+  const lineas = String(texto || '').replace(/^﻿/, '').replace(PEGADOS_RE, '\n').split(/\r?\n/);
   if (!lineas.some((l) => LINEA_RE.test(l))) {
     const t = lineas.join('\n').trim();
     return t ? [{ fecha: '', app: '', titulo: '', texto: t }] : [];
@@ -116,15 +118,23 @@ export function partirLote(texto) {
     if (m) {
       const partes = l.split('|');
       const fecha = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-      out.push({ fecha, hora: m[4] ? `${m[4].padStart(2, '0')}:${m[5]}` : '', app: (partes[1] || '').trim(), titulo: (partes[2] || '').trim(), texto: partes.slice(3).join('|').trim() });
+      out.push({ fecha, hora: m[4] ? `${m[4].padStart(2, '0')}:${m[5]}` : '', app: (partes[1] || '').trim(), titulo: (partes[2] || '').trim(), texto: partes.slice(3).join('|').trim().replace(/…$/, '') });
     } else if (out.length && l.trim()) {
       out[out.length - 1].texto += ' ' + l.trim();
+    } else if (l.trim()) {
+      out.push({ fecha: '', hora: '', app: '', titulo: '', texto: l.trim() });
     }
   }
   return out.filter((a) => a.texto || a.titulo);
 }
 
 // Id estable del aviso: el mismo aviso pegado dos veces no se repite.
+// Un aviso guardado cuyo texto son en realidad varias líneas de la macro (leído mal antes de 0.15.2).
+export function mezclado(r) {
+  const partes = partirLote(r.texto || '');
+  return partes.length > 1 || (partes.length === 1 && !!partes[0].fecha) ? partes : null;
+}
+
 export function idAviso(a) {
   const s = [a.fecha, a.hora || '', fold(a.app), fold(a.titulo), fold(a.texto)].join('|');
   let h1 = 0x811c9dc5;

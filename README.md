@@ -2,6 +2,10 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.15.2 · Archivo real de la macro.** Lee la fecha con segundos («2026-12-12 15:29:44») y separa los avisos aunque
+> la macro los haya escrito pegados en una sola línea. Si ya tenías en la bandeja un aviso con varios pegados, al cargar
+> el archivo otra vez se cambia por los avisos separados.
+
 > **0.15.1 · Avisos reales de Nu y Nequi.** Con los avisos de una prueba real (Nu → Nequi por Bre-B), la bandeja entiende
 > «Le enviaste … en su cuenta de Nequi» como un envío **desde Nu hacia Nequi** (antes podía tomar a Nequi como el banco que avisa)
 > y junta los dos avisos en una sola transferencia. Si pegas el aviso de Nequi sin decir de qué app es, toma la cuenta de la otra mitad.
@@ -20,7 +24,7 @@ App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza
 >
 > **Macro de prueba (MacroDroid, gratis).** Disparador *Notificación recibida* → apps Nequi, Nu y Rappi → *Excluye* «código», «clave».
 > Acción *Archivos → Escribir en archivo*, modo **Agregar**, archivo `avisos-banco.txt`, con el texto
-> `fecha hora|app|título|texto` usando el menú «…» de texto mágico (fecha como AAAA-MM-DD). En HyperOS: batería *Sin restricciones*,
+> `fecha hora|app|título|texto` usando el menú «…» de texto mágico (fecha como AAAA-MM-DD), **con un Enter al final** para que cada aviso quede en su línea. En HyperOS: batería *Sin restricciones*,
 > *Inicio automático* activado y candado en recientes. El archivo nunca sale del celular hasta que tú lo cargas en Finanzas.
 
 > **0.14.1:** si pides sincronizar justo mientras la app limpia el historial o ya está sincronizando, ahora lo repite apenas termina (antes se ignoraba y un cambio podía quedarse sin subir hasta la siguiente vez).
