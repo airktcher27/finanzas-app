@@ -20,8 +20,10 @@ export const DEFAULT_CATEGORIES = [
   { id: 'cat-g-suscripciones', name: 'Suscripciones', kind: 'gasto' },
   { id: 'cat-g-regalos', name: 'Regalos', kind: 'gasto' },
   { id: 'cat-g-intereses', name: 'Intereses y comisiones', kind: 'gasto' },
+  { id: 'cat-g-pila', name: 'Seguridad social (PILA)', kind: 'gasto' },
   { id: 'cat-g-otros', name: 'Otros gastos', kind: 'gasto' },
   { id: 'cat-i-ingresos', name: 'Ingresos', kind: 'ingreso' },
+  { id: 'cat-i-honorarios', name: 'Honorarios', kind: 'ingreso' },
   { id: 'cat-i-otros', name: 'Otros ingresos', kind: 'ingreso' },
 ];
 

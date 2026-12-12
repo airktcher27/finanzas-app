@@ -2,6 +2,16 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.14.0 · Profesión.** Pestaña nueva (se puede ocultar en Ajustes → Vista) con dos partes:
+> la **ruta del egresado** (grado → tarjeta profesional de Colpsic → RUT → afiliación como independiente → ReTHUS y REPS si haces clínica
+> → primera PILA → renta), cada paso con fecha sugerida a partir de tu fecha de grado, nota, casilla de hecho y sus fuentes oficiales;
+> y la **calculadora de honorarios**: cuánto cobrar por sesión para que te quede lo que buscas, contando gastos del consultorio,
+> salud 12,5 % y pensión 16 % sobre el 40 % del ingreso neto (mínimo 1 salario mínimo), Fondo de Solidaridad, ARL opcional,
+> sesiones que se cancelan y un colchón. Se conecta con tus movimientos: registra cada cobro con la categoría nueva **Honorarios**
+> y la pestaña te dice cuánta PILA te toca el mes siguiente (y la registra con la categoría **Seguridad social (PILA)**).
+> Valores de 2026 consultados el 12 dic 2026 (Colpsic, UGPP, DIAN, MinSalud, Secretaría Distrital de Salud); son editables.
+> Es una guía, no asesoría contable ni legal.
+
 > **0.13.0 · Estilos Gatitos y Tinta.** En Ajustes → Vista hay dos estilos nuevos: *Gatitos* (azul tinta, durazno y blanco)
 > y *Tinta* (blanco y negro, tarjetas blancas con contorno grueso). En los dos, la barra de arriba termina en gotas de tinta
 > y un gato se asoma sobre la tarjeta del neto. Los gatos son de una colección de ilustraciones de uso libre (carpeta `gatos/`).

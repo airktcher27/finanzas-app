@@ -17,8 +17,9 @@ import { fetchPrices, fetchTrm, fetchSeries } from './prices.js';
 import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTip, multiLine } from './charts.js';
 import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER } from './portfolio.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
+import { renderProfesion } from './vista-profesion.js';
 
-const VERSION = '0.13.0 (gatitos)';
+const VERSION = '0.14.0 (profesión)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -204,14 +205,14 @@ async function purgeTrash(everything) {
 }
 
 async function seedDefaults() {
-  if ((await store.getMeta('seededCats')) === 2) return;
+  if ((await store.getMeta('seededCats')) === 3) return;
   const all = await store.getAllRecords();
   const have = new Set(all.filter((r) => r.col === 'categorias').map((r) => r.id));
   const recs = DEFAULT_CATEGORIES.filter((c) => !have.has(c.id)).map((c, i) => ({
     col: 'categorias', id: c.id, name: c.name, kind: c.kind, archived: false, deleted: false, order: i, updatedAt: 0, dev: '',
   }));
   await store.putRecords(recs);
-  await store.setMeta('seededCats', 2);
+  await store.setMeta('seededCats', 3);
 }
 
 async function loadData() {
@@ -241,6 +242,7 @@ async function loadData() {
   const rules = live(all, 'reglas');
   const importProfiles = new Map(live(all, 'config').filter((r) => r.id.startsWith('import-')).map((r) => [r.id.slice(7), r]));
   const goals = live(all, 'metas');
+  const profesion = all.filter((r) => r.col === 'profesion' && !r.deleted);
   const cycles = new Map();
   for (const a of accounts) {
     if (a.type !== 'credito' || a.archived) continue;
@@ -270,6 +272,7 @@ async function loadData() {
     rules,
     importProfiles,
     goals,
+    profesion,
     cycles,
     debtTot: debtTotals(debts, abonos),
     balances: accountBalances(accounts, movs, flows),
@@ -290,7 +293,7 @@ const dayLabel = (ds) => {
 
 // ---------- Vista (preferencias de este dispositivo) ----------
 const VIEW_KEY = 'finanzas.view';
-const TOGGLE_TABS = [['movs', 'Movimientos'], ['inv', 'Inversiones'], ['deudas', 'Deudas'], ['reportes', 'Reportes']];
+const TOGGLE_TABS = [['movs', 'Movimientos'], ['inv', 'Inversiones'], ['deudas', 'Deudas'], ['reportes', 'Reportes'], ['pro', 'Profesión']];
 const INV_SECTIONS = [['inv-bench', 'Comparar con un índice'], ['inv-alloc', 'Asignación y rebalanceo']];
 const TOGGLE_SECTIONS = [['savings', 'Meta de ahorro'], ['cuotas', 'Compras a cuotas'], ['due', 'Vencimientos']];
 function getView() {
@@ -396,7 +399,7 @@ async function render() {
   if (view.hiddenTabs.includes(ui.tab)) ui.tab = 'resumen';
   document.querySelectorAll('.tabs button').forEach((b) => { b.hidden = view.hiddenTabs.includes(b.dataset.tab); });
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
-  for (const t of ['resumen', 'movs', 'inv', 'deudas', 'reportes', 'ajustes']) $(`#tab-${t}`).hidden = ui.tab !== t;
+  for (const t of ['resumen', 'movs', 'inv', 'deudas', 'reportes', 'pro', 'ajustes']) $(`#tab-${t}`).hidden = ui.tab !== t;
   $('#btn-settings').classList.toggle('active', ui.tab === 'ajustes');
   $('#fab').hidden = ui.tab === 'ajustes';
   $('#fab').setAttribute('aria-label', ui.tab === 'deudas' ? 'Añadir deuda' : ui.tab === 'inv' ? 'Añadir operación' : 'Añadir movimiento');
@@ -406,6 +409,12 @@ async function render() {
   else if (ui.tab === 'inv') renderInv(ui.data);
   else if (ui.tab === 'deudas') renderDeudas(ui.data);
   else if (ui.tab === 'reportes') renderReportes(ui.data);
+  else if (ui.tab === 'pro') {
+    renderProfesion($('#pro-body'), {
+      h, d: ui.data, all: ui.data.profesion, saveRecord, openMovForm, openSheet, closeSheet, formatMoney,
+      todayStr, monthOf, shiftMonth, monthLabel, collapsible,
+    });
+  }
   else { renderCategories(ui.data); renderRules(ui.data); renderViewPrefs(); renderHistoryBox(); }
 }
 
