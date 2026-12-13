@@ -382,3 +382,48 @@ html {
 @media (min-width: 752px) {
   :is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) header.top { margin: 0 calc((720px - 100vw) / 2); padding-left: calc((100vw - 720px) / 2 + 16px); padding-right: calc((100vw - 720px) / 2 + 16px); }
 }
+
+/* ---------- Base común: tema Sobrio y movimiento (css/movimiento.css) ---------- */
+/* Botones que se hunden al presionar y filas que se levantan al pasar el cursor (efectos 2 y 3).
+   Con Movimiento Suave o Apagado las medidas valen 0, así que nada se mueve. */
+.btn, .seg button, .tabs button, .accion-rapida, .link-btn, .estilo-opcion { transition: scale var(--dur-1) var(--ease-salida); }
+.fab { transition: scale var(--dur-1) var(--ease-salida), translate var(--dur-3) var(--ease-salida), opacity var(--dur-2) ease; }
+.btn:active, .seg button:active, .tabs button:active, .accion-rapida:active, .link-btn:active, .estilo-opcion:active, .fab:active { scale: var(--mv-presiona); }
+button.item, .card.person { transition: translate var(--dur-3) var(--ease-resorte), scale var(--dur-1) var(--ease-salida), box-shadow var(--dur-2) ease; }
+@media (hover: hover) { button.item:hover, .card.person:hover { translate: 0 var(--mv-levanta); box-shadow: var(--sombra-vivo, none); } }
+button.item:active { scale: .99; }
+html.mv-js:not([data-movimiento="apagado"]) button.item.mv-aparece {
+  transition: opacity var(--dur-4) var(--ease-salida), translate var(--dur-4) var(--ease-salida), scale var(--dur-1) var(--ease-salida), box-shadow var(--dur-2) ease;
+}
+html[data-movimiento="apagado"] :is(.btn, .seg button, .tabs button, .accion-rapida, .link-btn, .estilo-opcion, .fab, button.item, .card.person) { transition: none; }
+
+/* Cabecera fija que se encoge al bajar (S2). En Gatitos y Tinta la barra con gotas se queda como estaba. */
+html:not([data-estilo="gatitos"]):not([data-estilo="tinta"]) header.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+  /* Fondo de la página detrás de la cabecera (también en los bordes), para que nada se lea debajo al bajar. */
+  border-image: linear-gradient(var(--bg), var(--bg)) fill 0 / 0 / env(safe-area-inset-top, 0px) 16px 0;
+}
+header.top.mv-cabecera::before { inset: calc(-1 * env(safe-area-inset-top, 0px)) -16px 0; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) header.top.mv-cabecera::before { display: none; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) header.top .mv-cabecera-titulo { scale: none; }
+/* Títulos de día fijos debajo de la cabecera (S8). app.js pone --alto-cabecera. */
+html { --mv-fijo-arriba: calc(env(safe-area-inset-top, 0px) + var(--alto-cabecera, 64px)); }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) { --mv-fijo-arriba: env(safe-area-inset-top, 0px); }
+.day.mv-fijo { margin: 0; padding: 16px 0 6px; z-index: 3; }
+/* Volver arriba encima del botón ＋ (S7). */
+html { --mv-arriba-alto: 70px; }
+.mv-arriba { font-size: 1.3rem; }
+/* El aviso del estado entra deslizándose; el check de «Sincronizado» se dibuja (efectos 6 y 12). */
+.status .mv-aviso { display: inline-flex; align-items: center; gap: 6px; }
+.status .check-ok { flex: none; }
+
+/* Sobrio: tarjeta destacada oscura y cifras del mes en tarjetas pastel. */
+html[data-estilo="sobrio"] .destacada { background: var(--rail); color: var(--on-rail); }
+html[data-estilo="sobrio"] .resumen-apps > .mini-app { background: var(--tarjeta-2); color: var(--tinta-tarjeta); }
+html[data-estilo="sobrio"] .resumen-apps > .mini-app:nth-child(4n+1) { background: var(--tarjeta-1); }
+html[data-estilo="sobrio"] .resumen-apps > .mini-app:nth-child(4n+3) { background: var(--tarjeta-3); }
+html[data-estilo="sobrio"] .resumen-apps > .mini-app:nth-child(4n+4) { background: var(--tarjeta-4); }
+html[data-estilo="sobrio"] .resumen-apps > .mini-app :is(.mini-etiqueta, .mini-detalle) { color: var(--tinta-tarjeta-suave); }
+html[data-estilo="sobrio"] .resumen-apps .pista { background: color-mix(in srgb, var(--tinta-tarjeta) 14%, transparent); }
+html[data-estilo="sobrio"] .accion-icono { background: var(--surface); color: var(--accent); }
+html[data-estilo="sobrio"] h1, html[data-estilo="sobrio"] .destacada-cifra, html[data-estilo="sobrio"] .mini-cifra { font-weight: 700; letter-spacing: -0.02em; }

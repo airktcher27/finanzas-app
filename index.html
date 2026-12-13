@@ -22,23 +22,30 @@
         panel: 'family=Space+Grotesk:wght@400;500;600;700&family=DotGothic16',
         gatitos: 'family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800',
         tinta: 'family=Montserrat:wght@500;600;700;800&family=Nunito:wght@400;600;700;800',
+        sobrio: '', // Sobrio lleva su fuente dentro de la app (css/fuentes-sobrio.css)
       };
       const v = JSON.parse(localStorage.getItem('finanzas.view') || '{}');
       const raiz = document.documentElement;
       const pedido = v.estilo || localStorage.getItem('apps:estilo');
-      const estilo = FUENTES[pedido] ? pedido : 'sereno';
+      const estilo = pedido in FUENTES ? pedido : 'sereno';
       const modo = v.theme === 'light' ? 'claro' : v.theme === 'dark' ? 'oscuro' : v.theme === 'black' ? 'negro'
         : (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
       raiz.dataset.estilo = estilo;
       raiz.dataset.modo = modo;
-      document.getElementById('fuentes-estilo').href = 'https://fonts.googleapis.com/css2?' + FUENTES[estilo] + '&display=swap';
+      const enlace = document.getElementById('fuentes-estilo');
+      if (FUENTES[estilo]) enlace.href = 'https://fonts.googleapis.com/css2?' + FUENTES[estilo] + '&display=swap';
+      else enlace.removeAttribute('href');
     } catch {}
   </script>
+  <script src="js/apariencia.js?v=0.16.0"></script>
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="temas.css?v=0.14.1">
-  <link rel="stylesheet" href="style.css?v=0.14.1">
-  <link rel="stylesheet" href="gatitos.css?v=0.14.1">
+  <link rel="stylesheet" href="css/temas.css?v=0.16.0">
+  <link rel="stylesheet" href="css/fuentes-sobrio.css?v=0.16.0">
+  <link rel="stylesheet" href="css/movimiento.css?v=0.16.0">
+  <link rel="stylesheet" href="style.css?v=0.16.0">
+  <link rel="stylesheet" href="gatitos.css?v=0.16.0">
+  <script src="js/movimiento.js?v=0.16.0" defer></script>
 </head>
 <body>
   <div id="file-warning" hidden style="background:#fef3c7;color:#78350f;padding:12px 14px;border-radius:10px;margin:12px 0;font-size:.95rem">
@@ -50,23 +57,23 @@
     if (location.protocol === 'file:') document.getElementById('file-warning').hidden = false;
   </script>
 
-  <header class="top">
-    <h1>Finanzas</h1>
+  <header class="top mv-cabecera mv-vt-cabecera">
+    <h1 class="mv-cabecera-titulo">Finanzas</h1>
     <div class="row">
-      <button id="btn-sync" class="btn primary" type="button" aria-label="Sincronizar" title="Sincronizar">⟳<span class="lbl"> Sincronizar</span></button>
-      <button id="btn-privacy" class="btn icon" type="button" aria-label="Ocultar montos" aria-pressed="false" title="Ocultar montos"></button>
-      <button id="btn-settings" class="btn icon" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
+      <button id="btn-sync" class="btn primary mv-presiona" type="button" aria-label="Sincronizar" title="Sincronizar">⟳<span class="lbl"> Sincronizar</span></button>
+      <button id="btn-privacy" class="btn icon mv-presiona" type="button" aria-label="Ocultar montos" aria-pressed="false" title="Ocultar montos"></button>
+      <button id="btn-settings" class="btn icon mv-presiona" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
     </div>
   </header>
   <div id="status" class="status" role="status" aria-live="polite"></div>
 
-  <nav class="tabs">
-    <button type="button" data-tab="resumen" class="active">Resumen</button>
-    <button type="button" data-tab="movs">Movimientos</button>
-    <button type="button" data-tab="inv">Inversiones</button>
-    <button type="button" data-tab="deudas">Deudas</button>
-    <button type="button" data-tab="reportes">Reportes</button>
-    <button type="button" data-tab="pro">Profesión</button>
+  <nav class="tabs mv-vt-menu">
+    <button type="button" data-tab="resumen" class="active mv-presiona">Resumen</button>
+    <button type="button" data-tab="movs" class="mv-presiona">Movimientos</button>
+    <button type="button" data-tab="inv" class="mv-presiona">Inversiones</button>
+    <button type="button" data-tab="deudas" class="mv-presiona">Deudas</button>
+    <button type="button" data-tab="reportes" class="mv-presiona">Reportes</button>
+    <button type="button" data-tab="pro" class="mv-presiona">Profesión</button>
   </nav>
 
   <main>
@@ -104,7 +111,7 @@
       <p class="hint">Toca una para editarla o archivarla. Las archivadas dejan de aparecer al registrar, pero los movimientos viejos las conservan.</p>
       <div id="cat-list"></div>
       <div class="row wrap" style="margin-top:10px">
-        <button id="btn-add-cat" class="btn" type="button">＋ Añadir categoría</button>
+        <button id="btn-add-cat" class="btn mv-presiona" type="button">＋ Añadir categoría</button>
       </div>
 
       <h2>Reglas de categorías</h2>
@@ -130,8 +137,8 @@
           <input id="cfg-token" type="password" autocapitalize="off" spellcheck="false" required>
         </label>
         <div class="row wrap">
-          <button class="btn primary" type="submit">Guardar y sincronizar</button>
-          <button id="btn-forget-key" class="btn" type="button">Olvidar contraseña en este dispositivo</button>
+          <button class="btn primary mv-presiona" type="submit">Guardar y sincronizar</button>
+          <button id="btn-forget-key" class="btn mv-presiona" type="button">Olvidar contraseña en este dispositivo</button>
         </div>
       </form>
 
@@ -142,8 +149,8 @@
           <input id="px-key" type="password" autocapitalize="off" spellcheck="false">
         </label>
         <div class="row wrap">
-          <button class="btn primary" type="submit">Guardar clave</button>
-          <button id="px-clear" class="btn" type="button">Quitar clave</button>
+          <button class="btn primary mv-presiona" type="submit">Guardar clave</button>
+          <button id="px-clear" class="btn mv-presiona" type="button">Quitar clave</button>
         </div>
       </form>
 
@@ -153,8 +160,8 @@
       <h2>Respaldo manual</h2>
       <p class="hint">Archivo cifrado con su propia contraseña. Sirve como copia de seguridad o para pasar datos sin internet.</p>
       <div class="row wrap">
-        <button id="btn-export" class="btn" type="button">Exportar respaldo</button>
-        <button id="btn-import" class="btn" type="button">Importar respaldo</button>
+        <button id="btn-export" class="btn mv-presiona" type="button">Exportar respaldo</button>
+        <button id="btn-import" class="btn mv-presiona" type="button">Importar respaldo</button>
         <input id="file-import" type="file" accept=".json,application/json" hidden>
       </div>
 
@@ -163,11 +170,13 @@
     </section>
   </main>
 
-  <button id="fab" class="fab" type="button" aria-label="Añadir movimiento">＋</button>
+  <button id="fab" class="fab mv-barra-abajo mv-vt-barra mv-presiona" type="button" aria-label="Añadir movimiento">＋</button>
 
-  <dialog id="sheet"><div id="sheet-body"></div></dialog>
+  <button class="mv-arriba" type="button" aria-label="Volver arriba">↑</button>
 
-  <dialog id="pass-dialog">
+  <dialog id="sheet" class="mv-hoja"><div id="sheet-body"></div></dialog>
+
+  <dialog id="pass-dialog" class="mv-dialogo">
     <form method="dialog" id="pass-form" class="form">
       <h3 id="pass-title">Contraseña de cifrado</h3>
       <p id="pass-text" class="hint"></p>
@@ -179,12 +188,12 @@
       </label>
       <p id="pass-error" class="error" hidden></p>
       <div class="row end">
-        <button id="pass-cancel" class="btn" type="button">Cancelar</button>
-        <button class="btn primary" type="submit">Aceptar</button>
+        <button id="pass-cancel" class="btn mv-presiona" type="button">Cancelar</button>
+        <button class="btn primary mv-presiona" type="submit">Aceptar</button>
       </div>
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=0.14.1"></script>
+  <script type="module" src="app.js?v=0.16.0"></script>
 </body>
 </html>

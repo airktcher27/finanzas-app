@@ -1,0 +1,234 @@
+/* Apps de Mateo — movimiento.css 1.0.0
+   Capa común de movimiento. Todo es opcional y aditivo: solo actúa sobre clases y atributos
+   que empiezan por "mv-" (efectos) o "ap-" (ajustes de apariencia), así que una app que no
+   los use se ve igual que antes.
+
+   Niveles (los pone js/apariencia.js en <html data-movimiento="…">, clave compartida "apps:movimiento"):
+     completo  todos los efectos
+     suave     solo fundidos: nada se desplaza ni cambia de tamaño
+     apagado   nada se anima (la barra de progreso de lectura sigue, porque solo informa)
+   Sin data-movimiento se sigue la opción del sistema "reducir movimiento".
+
+   Reglas: solo se anima opacity y transform (con las propiedades translate y scale, para no
+   pisar el transform propio de la app); nada pasa de 0,5 s salvo el llenado de barras; nada
+   bloquea un toque. */
+
+/* ---------- Medidas ---------- */
+:root {
+  --dur-1: 120ms;   /* presionar, marcar */
+  --dur-2: 200ms;   /* pasar el cursor, cambiar un color */
+  --dur-3: 320ms;   /* abrir un menú, un aviso o una hoja */
+  --dur-4: 480ms;   /* cambio de vista, entrada de la pantalla */
+  --ease-salida: cubic-bezier(.2, .8, .2, 1);   /* lo que entra */
+  --ease-entrada: cubic-bezier(.4, 0, 1, 1);    /* lo que sale */
+  --ease-resorte: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1);
+  --mv-d: 16px;          /* cuánto se desplaza lo que entra */
+  --mv-e: .98;           /* escala inicial de lo que entra */
+  --mv-levanta: -3px;    /* cuánto sube una tarjeta al pasar el cursor */
+  --mv-presiona: .97;    /* escala al presionar */
+  --mv-paralaje: 40px;   /* máximo del fondo con profundidad */
+}
+html[data-movimiento="suave"],
+html[data-movimiento="apagado"] {
+  --mv-d: 0px; --mv-e: 1; --mv-levanta: 0px; --mv-presiona: 1; --mv-paralaje: 0px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-movimiento]) { --mv-d: 0px; --mv-e: 1; --mv-levanta: 0px; --mv-presiona: 1; --mv-paralaje: 0px; }
+}
+
+@keyframes mv-entra { from { opacity: 0; translate: 0 var(--mv-d); scale: var(--mv-e); } }
+@keyframes mv-funde { from { opacity: 0; } }
+@keyframes mv-trazo { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes mv-progreso { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes mv-paralaje { to { translate: 0 var(--mv-paralaje); } }
+@keyframes mv-sale-vista { to { opacity: 0; translate: calc(var(--mv-d) * -1 * var(--mv-dir, 1)) 0; } }
+@keyframes mv-llega-vista { from { opacity: 0; translate: calc(var(--mv-d) * var(--mv-dir, 1)) 0; } }
+
+/* ---------- 1. Entrada escalonada: class="mv-entra" style="--i: 2" ---------- */
+html:not([data-movimiento="apagado"]) .mv-entra {
+  animation: mv-entra var(--dur-4) var(--ease-salida) backwards;
+  animation-delay: calc(min(var(--i, 0), 10) * 70ms);
+}
+
+/* ---------- 2 y 3. Levantar al pasar el cursor y presionar ---------- */
+.mv-vivo {
+  transition: translate var(--dur-3) var(--ease-resorte), scale var(--dur-1) var(--ease-salida),
+              box-shadow var(--dur-2) ease;
+}
+@media (hover: hover) {
+  .mv-vivo:hover { translate: 0 var(--mv-levanta); box-shadow: var(--sombra-vivo, none); }
+}
+.mv-presiona { transition: scale var(--dur-1) var(--ease-salida); }
+.mv-vivo:active, .mv-presiona:active { scale: var(--mv-presiona); }
+
+/* ---------- 4. Cambio de vista (Movimiento.transicion) y entre páginas ---------- */
+/* Para que la cabecera o el menú no se deslicen con el resto, ponles una de estas clases. */
+.mv-vt-cabecera { view-transition-name: mv-cabecera; }
+.mv-vt-menu { view-transition-name: mv-menu; }
+.mv-vt-barra { view-transition-name: mv-barra; }
+html.mv-vt-vista::view-transition-old(root) { animation: mv-sale-vista var(--dur-2) var(--ease-entrada) both; }
+html.mv-vt-vista::view-transition-new(root) { animation: mv-llega-vista var(--dur-3) var(--ease-salida) both; }
+html[data-mv-direccion="atras"] { --mv-dir: -1; }
+/* Entre páginas del mismo sitio (Inicio → Finanzas): fundido. Las dos páginas deben tener este archivo. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+::view-transition-group(root) { animation-duration: var(--dur-3); }
+
+/* ---------- 5. Diálogos, hojas y menús ---------- */
+dialog.mv-dialogo, dialog.mv-hoja, [popover].mv-menu {
+  transition: opacity var(--dur-3) var(--ease-salida), translate var(--dur-3) var(--ease-salida),
+              scale var(--dur-3) var(--ease-salida),
+              overlay var(--dur-3) allow-discrete, display var(--dur-3) allow-discrete;
+}
+dialog.mv-dialogo:not([open]), [popover].mv-menu:not(:popover-open) { opacity: 0; translate: 0 var(--mv-d); scale: var(--mv-e); }
+dialog.mv-hoja:not([open]) { opacity: 0; translate: 0 calc(var(--mv-d) * 8); }
+@starting-style {
+  dialog.mv-dialogo[open], [popover].mv-menu:popover-open { opacity: 0; translate: 0 var(--mv-d); scale: var(--mv-e); }
+  dialog.mv-hoja[open] { opacity: 0; translate: 0 calc(var(--mv-d) * 8); }
+}
+dialog.mv-dialogo::backdrop, dialog.mv-hoja::backdrop {
+  transition: opacity var(--dur-3) ease, overlay var(--dur-3) allow-discrete, display var(--dur-3) allow-discrete;
+}
+dialog.mv-dialogo:not([open])::backdrop, dialog.mv-hoja:not([open])::backdrop { opacity: 0; }
+@starting-style {
+  dialog.mv-dialogo[open]::backdrop, dialog.mv-hoja[open]::backdrop { opacity: 0; }
+}
+
+/* ---------- 6. Avisos: entran solos; para que salgan, Movimiento.quitar(el) u ocultar(el) ---------- */
+.mv-aviso {
+  transition: opacity var(--dur-3) var(--ease-salida), translate var(--dur-3) var(--ease-salida),
+              display var(--dur-3) allow-discrete;
+}
+@starting-style { .mv-aviso { opacity: 0; translate: 0 calc(var(--mv-d) * 1.5); } }
+.mv-aviso.mv-sale {
+  opacity: 0; translate: 0 calc(var(--mv-d) * 1.5);
+  transition-duration: var(--dur-2); transition-timing-function: var(--ease-entrada);
+}
+
+/* ---------- 8. Barras y anillos que se llenan (al abrir o al llegar a ellos) ---------- */
+/* Barra: el relleno lleva class="mv-llena" y su ancho final, por ejemplo style="width: 62%". */
+.mv-llena { transform-origin: 0 50%; }
+html.mv-js[data-movimiento="completo"] .mv-llena:not(.mv-visto) { scale: 0 1; }
+html.mv-js[data-movimiento="completo"] .mv-llena.mv-visto {
+  transition: scale calc(var(--dur-4) * 1.8) var(--ease-salida);
+}
+/* Anillo: <circle class="mv-anillo" pathLength="100" style="--valor: 62" …> */
+.mv-anillo { stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--valor, 0)); }
+html.mv-js[data-movimiento="completo"] .mv-anillo:not(.mv-visto) { stroke-dashoffset: 100; }
+html.mv-js[data-movimiento="completo"] .mv-anillo.mv-visto {
+  transition: stroke-dashoffset calc(var(--dur-4) * 1.8) var(--ease-salida);
+}
+
+/* ---------- 11. Cambio de tema en círculo (Movimiento.cambiarTema) ---------- */
+html.mv-vt-tema::view-transition-old(root),
+html.mv-vt-tema::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ---------- 12. Check que se dibuja: <path class="mv-trazo" pathLength="1" …> ---------- */
+.mv-trazo { stroke-dasharray: 1; }
+html:not([data-movimiento="apagado"]):not([data-movimiento="suave"]) .mv-trazo {
+  animation: mv-trazo var(--dur-4) var(--ease-salida) both;
+}
+
+/* ================= Al bajar por la página ================= */
+
+/* S1. Aparecer al llegar: class="mv-aparece" */
+html.mv-js:not([data-movimiento="apagado"]) .mv-aparece {
+  transition: opacity var(--dur-4) var(--ease-salida), translate var(--dur-4) var(--ease-salida);
+}
+html.mv-js:not([data-movimiento="apagado"]) .mv-aparece:not(.mv-visto) { opacity: 0; translate: 0 var(--mv-d); }
+.mv-aparece.mv-sin-transicion, .mv-llena.mv-sin-transicion, .mv-anillo.mv-sin-transicion { transition: none !important; }
+
+/* S2. Cabecera que se encoge: la cabecera (ya fija o sticky en la app) lleva class="mv-cabecera";
+   dentro, el título lleva mv-cabecera-titulo y lo que se va al bajar, mv-cabecera-extra. */
+.mv-cabecera { isolation: isolate; }
+.mv-cabecera::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--surface); box-shadow: 0 1px 0 var(--line); opacity: 0;
+  transition: opacity var(--dur-2) ease;
+}
+.mv-cabecera.mv-encogida::before { opacity: 1; }
+.mv-cabecera-titulo { transform-origin: 0 50%; transition: scale var(--dur-3) var(--ease-salida); }
+.mv-cabecera.mv-encogida .mv-cabecera-titulo { scale: .84; }
+.mv-cabecera-extra { transition: opacity var(--dur-2) ease; }
+.mv-cabecera.mv-encogida .mv-cabecera-extra { opacity: 0; }
+html[data-movimiento="apagado"] .mv-cabecera.mv-encogida .mv-cabecera-titulo { scale: none; }
+
+/* S3. Barra de progreso de lectura: <div class="mv-progreso" aria-hidden="true"></div>
+   Sigue la página entera; si se lee dentro de un panel, agrega data-mv-de="#panel". */
+.mv-progreso {
+  position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 100; pointer-events: none;
+  background: var(--accent); transform-origin: 0 50%; scale: 0 1;
+}
+.mv-progreso[data-mv-de] { position: sticky; top: 0; }
+@supports (animation-timeline: scroll()) {
+  .mv-progreso:not([data-mv-de]) { animation: mv-progreso linear both; animation-timeline: scroll(root); }
+}
+
+/* S5. Fondo con profundidad: class="mv-paralaje" en el fondo de la portada. Solo en Completo. */
+@supports (animation-timeline: scroll()) {
+  html[data-movimiento="completo"] .mv-paralaje {
+    animation: mv-paralaje linear both; animation-timeline: scroll(nearest);
+    animation-range: 0 var(--mv-paralaje-rango, 320px);
+  }
+}
+
+/* S6. Barra de abajo del celular que se esconde al bajar: class="mv-barra-abajo" */
+.mv-barra-abajo { transition: translate var(--dur-3) var(--ease-salida), opacity var(--dur-2) ease; }
+.mv-barra-abajo.mv-oculta { translate: 0 calc(100% + 24px); }
+html[data-movimiento="suave"] .mv-barra-abajo.mv-oculta { translate: none; opacity: 0; pointer-events: none; }
+
+/* S7. Volver arriba: <button class="mv-arriba" type="button" aria-label="Volver arriba">…</button> */
+.mv-arriba {
+  position: fixed; right: 16px; z-index: 60;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--mv-arriba-alto, 0px));
+  width: 48px; height: 48px; border-radius: 999px; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
+  box-shadow: var(--sombra-vivo, none);
+  opacity: 0; visibility: hidden; translate: 0 12px;
+  transition: opacity var(--dur-2) ease, translate var(--dur-3) var(--ease-salida), visibility var(--dur-2) allow-discrete;
+}
+.mv-arriba.mv-visible { opacity: 1; visibility: visible; translate: 0 0; }
+html[data-movimiento="suave"] .mv-arriba, html[data-movimiento="apagado"] .mv-arriba { translate: none; }
+
+/* S8. Títulos de sección fijos: class="mv-fijo" (y --mv-fijo-arriba con el alto de la cabecera) */
+.mv-fijo {
+  position: sticky; top: var(--mv-fijo-arriba, 0px); z-index: 2; background: var(--bg);
+  transition: box-shadow var(--dur-2) ease;
+}
+.mv-fijo.mv-pegado { box-shadow: 0 1px 0 var(--line); }
+
+/* S9. Índice que se marca solo: <nav data-mv-indice class="mv-indice"><a href="#parte-1">…</a></nav>
+   movimiento.js pone aria-current="true" en el enlace de la sección visible. */
+.mv-indice a { border-radius: 999px; transition: background-color var(--dur-2) ease, color var(--dur-2) ease; }
+.mv-indice a[aria-current="true"] { background: var(--accent); color: var(--on-accent); }
+
+/* ---------- Nivel Apagado: nada se mueve ---------- */
+html[data-movimiento="apagado"] :is(.mv-entra, .mv-vivo, .mv-presiona, .mv-aviso, .mv-llena, .mv-anillo,
+  .mv-trazo, .mv-aparece, .mv-cabecera-titulo, .mv-cabecera-extra, .mv-paralaje,
+  .mv-barra-abajo, .mv-arriba, .mv-fijo, .mv-indice a, dialog.mv-dialogo, dialog.mv-hoja, [popover].mv-menu) {
+  animation: none !important; transition: none !important;
+}
+html[data-movimiento="apagado"] :is(dialog.mv-dialogo, dialog.mv-hoja)::backdrop,
+html[data-movimiento="apagado"] .mv-cabecera::before { transition: none !important; }
+html[data-movimiento="apagado"]::view-transition-group(*),
+html[data-movimiento="apagado"]::view-transition-old(*),
+html[data-movimiento="apagado"]::view-transition-new(*) { animation: none !important; }
+html[data-movimiento="suave"] .mv-entra { animation-name: mv-funde; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-movimiento]) :is(.mv-paralaje, .mv-trazo) { animation: none !important; }
+}
+
+/* ================= Ajustes de apariencia (Apariencia.pintarTonos / pintarMovimiento) ================= */
+.ap-opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-opcion {
+  min-height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  transition: background-color var(--dur-2) ease, color var(--dur-2) ease, border-color var(--dur-2) ease, scale var(--dur-1) ease;
+}
+.ap-opcion:active { scale: var(--mv-presiona); }
+.ap-opcion[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.ap-opcion:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ap-punto { width: 14px; height: 14px; border-radius: 999px; flex: none; }
+.ap-ayuda { font-size: 13px; color: var(--muted); margin: 6px 0 0; }

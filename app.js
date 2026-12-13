@@ -21,7 +21,7 @@ import { renderProfesion } from './vista-profesion.js';
 import { abrirBandeja, agregarAvisos, resultadoTexto, limpiezaBandeja, tarjetaResumen, pendientes } from './vista-bandeja.js';
 import { partirLote } from './bandeja.js';
 
-const VERSION = '0.15.4 (bandeja)';
+const VERSION = '0.16.0 (sobrio)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -72,10 +72,14 @@ function isConfigured() {
 }
 
 // ---------- Estado ----------
-function setStatus(text, kind = '') {
+// El texto entra como aviso (movimiento.js); con check: true, un check que se dibuja (sincronizado).
+const CHECK = '<svg class="check-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="mv-trazo" pathLength="1" d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function setStatus(text, kind = '', { check = false } = {}) {
   const el = $('#status');
-  el.textContent = text;
   el.className = 'status ' + kind;
+  const aviso = h('span', { class: 'mv-aviso', text });
+  if (check) aviso.insertAdjacentHTML('afterbegin', CHECK);
+  el.replaceChildren(aviso);
 }
 
 function timeAgo(ts) {
@@ -177,7 +181,7 @@ async function saveRecords(list) {
     r.dev = deviceId;
   }
   await store.putRecords(list);
-  await render();
+  await conVida(render);
   scheduleSync();
 }
 const saveRecord = (r) => saveRecords([r]);
@@ -318,6 +322,11 @@ const ESTILOS = {
     fuentes: 'family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800' },
   tinta: { name: 'Tinta', muestra: ['#ffffff', '#111111', '#e4e3de', '#111111'], letra: 'Montserrat, Nunito, sans-serif', peso: 800,
     fuentes: 'family=Montserrat:wght@500;600;700;800&family=Nunito:wght@400;600;700;800' },
+  // Sobrio viene de la base común (js/apariencia.js); su fuente va dentro de la app, sin Google Fonts.
+  sobrio: (() => {
+    const e = (window.Apariencia && window.Apariencia.ESTILO_SOBRIO) || { nombre: 'Sobrio', muestra: ['#edf4fd', '#12161b', '#d4e6ff', '#ffffff'], letra: "'Plus Jakarta Sans', system-ui, sans-serif", peso: 700 };
+    return { name: e.nombre, muestra: e.muestra, letra: e.letra, peso: e.peso, fuentes: null };
+  })(),
 };
 function estiloActual(v = getView()) {
   let compartido = null;
@@ -335,12 +344,95 @@ function applyTheme() {
   root.dataset.estilo = estilo;
   root.dataset.modo = v.theme === 'black' ? 'negro' : isDark(v) ? 'oscuro' : 'claro';
   const link = document.getElementById('fuentes-estilo');
-  const href = `https://fonts.googleapis.com/css2?${ESTILOS[estilo].fuentes}&display=swap`;
-  if (link && link.href !== href) link.href = href;
+  const fuentes = ESTILOS[estilo].fuentes;
+  if (link && fuentes) {
+    const href = `https://fonts.googleapis.com/css2?${fuentes}&display=swap`;
+    if (link.href !== href) link.href = href;
+  } else if (link) link.removeAttribute('href');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#f2ede3';
 }
 darkMQ.addEventListener('change', () => { applyTheme(); if (ui.tab === 'reportes') render(); });
+// Tono o movimiento cambiados (aquí o en otra app): el color de la barra del sistema sigue al tema.
+document.addEventListener('apariencia:cambio', () => { applyTheme(); if (ui.tab === 'reportes') render(); });
+
+// ---------- Movimiento (base común: js/movimiento.js) ----------
+const Mov = () => window.Movimiento || null;
+const completo = () => !!Mov() && Mov().nivel() === 'completo';
+const cambiarTema = (e, cambio) => (Mov() ? Mov().cambiarTema(e, cambio) : cambio());
+const SALIDA = 'cubic-bezier(.2,.8,.2,1)';
+
+// Cifras que cuentan al llegar a ellas. Nunca con los montos ocultos. `clave` permite contar
+// desde el valor anterior cuando la cifra cambia al guardar. texto: el que se muestra (con signo, si lo lleva).
+function cuenta(minor, cur, clave, texto = formatMoney(minor, cur)) {
+  if (moneyHidden() || !Number.isFinite(minor)) return {};
+  const d = dec(cur);
+  const valor = Math.abs(minor) / 10 ** d;
+  const num = new Intl.NumberFormat('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d }).format(valor);
+  if (!texto.endsWith(num)) return {};
+  return { 'data-mv-cuenta': String(valor), 'data-mv-prefijo': texto.slice(0, -num.length), 'data-mv-decimales': String(d), 'data-cifra': clave || null };
+}
+const enPantalla = (el) => { const r = el.getBoundingClientRect(); return (r.width || r.height) && r.bottom > 0 && r.top < window.innerHeight; };
+
+// Al llegar a una pestaña: sus cifras cuentan y sus barras se llenan (solo lo que está a la vista).
+function alLlegar() {
+  if (!completo()) return;
+  const sec = $(`#tab-${ui.tab}`);
+  if (!sec) return;
+  for (const el of sec.querySelectorAll('[data-mv-cuenta]')) if (enPantalla(el)) Mov().contar(el, el.dataset.mvCuenta);
+  for (const el of sec.querySelectorAll('.mv-llena')) if (enPantalla(el)) el.animate([{ scale: '0 1' }, { scale: '1 1' }], { duration: 860, easing: SALIDA });
+}
+
+// Listas vivas: al guardar, las filas que se movieron se deslizan a su lugar, las nuevas aparecen
+// y las cifras que cambiaron cuentan desde el valor anterior. Las filas llevan data-mv-id.
+async function conVida(cambio) {
+  const main = document.querySelector('main');
+  if (!completo() || !main) return cambio();
+  const antes = new Map();
+  for (const el of main.querySelectorAll('[data-mv-id]')) {
+    const r = el.getBoundingClientRect();
+    if ((r.width || r.height) && !antes.has(el.dataset.mvId)) antes.set(el.dataset.mvId, r);
+  }
+  const cifras = new Map();
+  for (const el of main.querySelectorAll('[data-cifra][data-mv-cuenta]')) cifras.set(el.dataset.cifra, { v: Number(el.dataset.mvCuenta), pre: el.dataset.mvPrefijo });
+  const tab = ui.tab;
+  await cambio();
+  if (ui.tab !== tab || !completo()) return;
+  const alto = window.innerHeight;
+  const vistos = new Set();
+  const nuevos = [];
+  let comunes = 0;
+  for (const el of main.querySelectorAll('[data-mv-id]')) {
+    const id = el.dataset.mvId;
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    const r1 = el.getBoundingClientRect();
+    const r0 = antes.get(id);
+    if (r0) comunes++;
+    if (!(r1.width || r1.height) || r1.bottom < -100 || r1.top > alto + 100) continue;
+    if (!r0) { nuevos.push(el); continue; }
+    const dx = r0.left - r1.left;
+    const dy = r0.top - r1.top;
+    if (dx || dy) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 320, easing: SALIDA });
+  }
+  // Si nada coincide es otra lista (otra pestaña o mes): no se anima como si todo fuera nuevo.
+  if (comunes) for (const el of nuevos) el.animate([{ opacity: 0, scale: '0.98' }, { opacity: 1, scale: '1' }], { duration: 320, easing: SALIDA });
+  for (const el of main.querySelectorAll('[data-cifra][data-mv-cuenta]')) {
+    const v0 = cifras.get(el.dataset.cifra);
+    const v1 = Number(el.dataset.mvCuenta);
+    if (v0 && v0.pre === el.dataset.mvPrefijo && v0.v !== v1 && enPantalla(el)) Mov().contar(el, v1, { desde: v0.v });
+  }
+}
+
+// Entrada escalonada solo al abrir la app (los repintados de esos primeros instantes la reinician sin saltos).
+let primerResumen = 0;
+function entra(i) {
+  const t = performance.now();
+  if (!primerResumen) primerResumen = t;
+  return t - primerResumen < 400 ? { class: 'mv-entra', style: `--i:${i}` } : {};
+}
+const conClase = (props, extra) => (extra.class ? { ...props, ...extra, class: `${props.class} ${extra.class}`, style: [props.style, extra.style].filter(Boolean).join(';') } : props);
+
 
 const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
@@ -370,20 +462,29 @@ function renderViewPrefs() {
   const v = getView();
   const box = (label, on, onchange) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => onchange(e.target.checked) }), label);
   const seg = (opts, cur, onpick) => h('div', { class: 'seg', role: 'group', style: `grid-template-columns:repeat(${opts.length},1fr)` },
-    opts.map(([k, label]) => h('button', { type: 'button', class: k === cur ? 'on' : '', 'aria-pressed': String(k === cur), text: label, onclick: () => onpick(k) })));
+    opts.map(([k, label]) => h('button', { type: 'button', class: k === cur ? 'on' : '', 'aria-pressed': String(k === cur), text: label, onclick: (e) => onpick(k, e) })));
   const estilo = estiloActual(v);
+  const tonos = h('div', { id: 'opciones-tono' });
+  const movimiento = h('div', { id: 'opciones-movimiento' });
+  if (window.Apariencia) {
+    window.Apariencia.pintarTonos(tonos);
+    window.Apariencia.pintarMovimiento(movimiento);
+  }
   root.replaceChildren(...[
     h('div', { class: 'section-title', text: 'Estilo' }),
     h('div', { class: 'estilos-opciones' }, Object.entries(ESTILOS).map(([k, e]) =>
-      h('button', { type: 'button', class: 'estilo-opcion', 'aria-pressed': String(k === estilo), onclick: () => {
+      h('button', { type: 'button', class: 'estilo-opcion', 'aria-pressed': String(k === estilo), onclick: (e) => {
         try { localStorage.setItem('apps:estilo', k); } catch { /* sin almacenamiento */ }
-        setView({ estilo: k });
+        cambiarTema(e, () => setView({ estilo: k }));
       } },
         h('span', { class: 'mini', style: `background:${e.muestra[0]}`, 'aria-hidden': 'true' },
           h('i', { style: `background:${e.muestra[1]}` }), h('i', { style: `background:${e.muestra[2]}` }), h('i', { style: `background:${e.muestra[3]}` })),
         h('span', { class: 'nombre-estilo', style: `font-family:${e.letra};font-weight:${e.peso}`, text: e.name })))),
     h('div', { class: 'section-title', text: 'Modo' }),
-    seg([['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro'], ['black', 'Negro']], v.theme || 'auto', (k) => setView({ theme: k })),
+    seg([['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro'], ['black', 'Negro']], v.theme || 'auto', (k, e) => cambiarTema(e, () => setView({ theme: k }))),
+    estilo === 'sobrio' && window.Apariencia && [h('div', { class: 'section-title', text: 'Tono' }), tonos],
+    window.Apariencia && [h('div', { class: 'section-title', text: 'Movimiento' }), movimiento,
+      h('p', { class: 'ap-ayuda', text: 'Suave deja solo fundidos. Apagado quita todo el movimiento en todas tus apps de este equipo.' })],
     h('div', { class: 'section-title', text: 'Privacidad' }),
     box('Abrir la app con los montos ocultos', !!v.privacyStart, (on) => setView({ privacyStart: on })),
     h('div', { class: 'section-title', text: 'Pestañas' }),
@@ -422,9 +523,14 @@ async function render() {
   else { renderCategories(ui.data); renderRules(ui.data); renderViewPrefs(); renderHistoryBox(); }
 }
 
+const ORDEN_TABS = ['resumen', 'movs', 'inv', 'deudas', 'reportes', 'pro', 'ajustes'];
 async function showTab(name) {
-  ui.tab = name;
-  await render();
+  const cambio = () => { ui.tab = name; return render(); };
+  if (Mov() && name !== ui.tab) {
+    const atras = ORDEN_TABS.indexOf(name) < ORDEN_TABS.indexOf(ui.tab);
+    await Mov().transicion(cambio, { direccion: atras ? 'atras' : 'adelante' });
+    alLlegar();
+  } else await cambio();
   // Al entrar a Inversiones, si hay clave, actualiza precios (máx. una vez cada 10 min).
   if (name === 'inv') {
     if (Date.now() - ui.lastFxTry > 600000) await refreshFx(false);
@@ -450,7 +556,7 @@ function accountRow(a, d) {
   const sub2 = c
     ? `Pago ${shortDate(c.due)}: ${c.toPay > 0 ? formatMoney(c.toPay, a.currency) + (c.estimate ? ' (aprox.)' : '') : 'nada por pagar'} · Corte ${shortDate(c.nextCut)}`
     : null;
-  return h('button', { type: 'button', class: 'item' + (a.archived ? ' archived' : ''), onclick: () => openAccountForm(a) },
+  return h('button', { type: 'button', class: 'item mv-aparece' + (a.archived ? ' archived' : ''), 'data-mv-id': 'cuenta-' + a.id, onclick: () => openAccountForm(a) },
     h('div', { class: 'main' },
       h('div', { class: 'title', text: a.name }),
       h('div', { class: 'sub', text: sub }),
@@ -557,12 +663,12 @@ function renderResumen(d) {
   if (principal) {
     const n = net[principal];
     const t = totals[principal] || { ingresos: 0, gastos: 0 };
-    root.append(h('div', { class: 'destacada' },
+    root.append(h('div', conClase({ class: 'destacada' }, entra(0)),
       decorado(),
       h('div', { class: 'destacada-texto' },
         h('div', { class: 'row between' },
           h('span', { class: 'etiqueta-destacada', text: `Neto · ${curLabel(principal)}` }), ocultar(principal)),
-        h('span', { class: 'destacada-cifra', text: formatMoney(n.net, principal) }),
+        h('span', { class: 'destacada-cifra', text: formatMoney(n.net, principal), ...cuenta(n.net, principal, 'neto-' + principal) }),
         h('span', { class: 'destacada-detalle', text: [
           `Disponible ${formatMoney(n.assets, principal)}`,
           n.inv ? `Inversiones ${formatMoney(n.inv, principal)}` : null,
@@ -579,7 +685,7 @@ function renderResumen(d) {
         ? { nombre: 'Aportar', icono: '<path d="M5 11h14v9H5zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3-6-1s4 1 6 1c2 0 6 1 6-1s-4-3-6 1"/>', accion: () => openMovForm(null, { kind: 'transferencia', toAccountId: goal.accountId, amount: '' }) }
         : { nombre: 'Cuenta', icono: '<path d="M3 7h18v12H3zM3 11h18M7 15h3"/>', accion: () => openAccountForm() },
     ];
-    root.append(h('nav', { class: 'acciones-rapidas', 'aria-label': 'Acciones rápidas' }, acciones.map((a) => {
+    root.append(h('nav', conClase({ class: 'acciones-rapidas', 'aria-label': 'Acciones rápidas' }, entra(1)), acciones.map((a) => {
       const b = h('button', { type: 'button', class: 'accion-rapida', onclick: a.accion },
         h('span', { class: 'accion-icono' }), h('span', { class: 'accion-nombre', text: a.nombre }));
       b.firstChild.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${a.icono}</svg>`;
@@ -588,9 +694,10 @@ function renderResumen(d) {
     tarjetaResumen(root, bandejaCtx());
 
     const pres = monthBudgetPct(d, principal);
-    const mini = (etiqueta, cifra, detalle, extra) => h('div', { class: 'mini-app' },
+    let iMini = 2;
+    const mini = (etiqueta, cifra, detalle, extra, conteo) => h('div', conClase({ class: 'mini-app' }, entra(iMini++)),
       h('span', { class: 'mini-etiqueta', text: etiqueta }),
-      h('span', { class: 'mini-cifra', text: cifra }),
+      h('span', { class: 'mini-cifra', text: cifra, ...(conteo || {}) }),
       extra || null,
       detalle && h('span', { class: 'mini-detalle', text: detalle }));
     const tarjetasCuenta = d.accounts.filter((a) => !a.archived && a.type === 'credito' && a.currency === principal);
@@ -598,10 +705,13 @@ function renderResumen(d) {
       .sort((x, y) => (x.c.due < y.c.due ? -1 : 1))[0];
     root.append(h('div', { class: 'resumen-apps' },
       mini('Gastos del mes', formatMoney(t.gastos, principal), pres ? `${Math.round(pres.pct * 100)} % del presupuesto` : null,
-        pres && h('span', { class: 'pista' }, h('span', { class: 'relleno' + (pres.pct > 1 ? ' mal' : pres.pct >= 0.8 ? ' cuidado' : ''), style: `width:${Math.min(1, pres.pct) * 100}%` }))),
-      mini('Ingresos del mes', formatMoney(t.ingresos, principal), null),
-      mini('Tarjetas', n.cards ? formatMoney(-n.cards, principal) : 'Sin deuda', proxPago ? `Pago ${proxPago.a.name} ${shortDate(proxPago.c.due)}` : (tarjetasCuenta.length ? 'Nada por pagar' : null)),
-      mini('Disponible', formatMoney(n.assets, principal), `${d.accounts.filter((a) => !a.archived && a.type !== 'credito' && a.currency === principal).length} cuentas`)));
+        pres && h('span', { class: 'pista' }, h('span', { class: 'relleno mv-llena' + (pres.pct > 1 ? ' mal' : pres.pct >= 0.8 ? ' cuidado' : ''), style: `width:${Math.min(1, pres.pct) * 100}%` })),
+        cuenta(t.gastos, principal, 'gastos-' + principal)),
+      mini('Ingresos del mes', formatMoney(t.ingresos, principal), null, null, cuenta(t.ingresos, principal, 'ingresos-' + principal)),
+      mini('Tarjetas', n.cards ? formatMoney(-n.cards, principal) : 'Sin deuda', proxPago ? `Pago ${proxPago.a.name} ${shortDate(proxPago.c.due)}` : (tarjetasCuenta.length ? 'Nada por pagar' : null),
+        null, n.cards ? cuenta(-n.cards, principal, 'tarjetas-' + principal) : null),
+      mini('Disponible', formatMoney(n.assets, principal), `${d.accounts.filter((a) => !a.archived && a.type !== 'credito' && a.currency === principal).length} cuentas`,
+        null, cuenta(n.assets, principal, 'disponible-' + principal))));
   }
 
   // Las demás monedas (p. ej. dólares) en su tarjeta de siempre.
@@ -612,7 +722,7 @@ function renderResumen(d) {
     const t = totals[cur] || { ingresos: 0, gastos: 0 };
     cards.append(h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('div', { class: 'cur', text: `Neto · ${curLabel(cur)}` }), ocultar(cur)),
-      h('div', { class: 'big', text: formatMoney(n.net, cur) }),
+      h('div', { class: 'big', text: formatMoney(n.net, cur), ...cuenta(n.net, cur, 'neto-' + cur) }),
       h('div', { class: 'line' }, h('span', { text: 'Disponible' }), h('span', { text: formatMoney(n.assets, cur) })),
       n.cards !== 0 && h('div', { class: 'line' }, h('span', { text: 'Tarjetas' }), h('span', { text: formatMoney(n.cards, cur) })),
       n.inv && h('div', { class: 'line' }, h('span', { text: 'Inversiones' }), h('span', { text: formatMoney(n.inv, cur) })),
@@ -692,7 +802,7 @@ function renderSavings(root, d) {
     const need = yearNeeded(annual, saved, today, monthDone);
     const behind = !yearDone && (need.left === 0 || need.perMonth > monthly);
     const meter = (pct, label, state, aria) => h('div', { class: 'meter ' + state, role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct * 100)), 'aria-label': aria },
-      h('div', { style: `width:${Math.min(pct, 1) * 100}%` }));
+      h('div', { class: 'mv-llena', style: `width:${Math.min(pct, 1) * 100}%` }));
     box.body.append(h('div', { class: 'chart-card sav' },
       h('div', { class: 'row between' },
         h('div', {}, h('h3', { text: goalName(g, acc) }), g.name && g.name.trim() && g.name.trim() !== acc.name && h('div', { class: 'sub', text: acc.name })),
@@ -809,7 +919,7 @@ function openGoalForm(existing) {
 function movRow(m, d) {
   if (m.kind === 'inv') {
     const acc = d.accById.get(m.accountId);
-    return h('button', { type: 'button', class: 'item', onclick: () => openPositionDetail(m.symbol) },
+    return h('button', { type: 'button', class: 'item mv-aparece', 'data-mv-id': m.id && 'mov-' + m.id, onclick: () => openPositionDetail(m.symbol) },
       h('div', { class: 'main' },
         h('div', { class: 'title', text: m.label }),
         h('div', { class: 'sub', text: ['Inversión', acc ? acc.name : null].filter(Boolean).join(' · ') })),
@@ -818,7 +928,7 @@ function movRow(m, d) {
   if (m.kind === 'deuda' || m.kind === 'abono') {
     const acc = d.accById.get(m.accountId);
     const cls = m.effect >= 0 ? 'pos' : 'neg';
-    return h('button', { type: 'button', class: 'item', onclick: () => openDebtDetail(m.debtId) },
+    return h('button', { type: 'button', class: 'item mv-aparece', 'data-mv-id': m.id && 'mov-' + m.id, onclick: () => openDebtDetail(m.debtId) },
       h('div', { class: 'main' },
         h('div', { class: 'title', text: m.label }),
         h('div', { class: 'sub', text: [m.kind === 'deuda' ? 'Préstamo' : 'Abono', acc ? acc.name : null].filter(Boolean).join(' · ') })),
@@ -851,7 +961,7 @@ function movRow(m, d) {
     cls = m.kind === 'ingreso' ? 'pos' : 'neg';
   }
   const open = m.virtual ? () => { const p = d.realMovs.find((x) => x.id === m.parentId); if (p) openMovForm(p); } : () => openMovForm(m);
-  return h('button', { type: 'button', class: 'item', onclick: open },
+  return h('button', { type: 'button', class: 'item mv-aparece', 'data-mv-id': m.id && 'mov-' + m.id, onclick: open },
     h('div', { class: 'main' }, h('div', { class: 'title', text: title }), h('div', { class: 'sub', text: sub })),
     h('div', { class: 'amt ' + cls }, amt, small && h('small', { text: small })));
 }
@@ -956,7 +1066,7 @@ function renderMovs(d) {
   let ul = null;
   for (const m of list) {
     if (m.date !== lastDate) {
-      root.append(h('div', { class: 'day', text: dayLabel(m.date) }));
+      root.append(h('div', { class: 'day mv-fijo', text: dayLabel(m.date) }));
       ul = h('div', { class: 'list' });
       root.append(ul);
       lastDate = m.date;
@@ -1160,7 +1270,7 @@ function renderAllocation(root, d) {
         h('strong', { text: label(b) }),
         h('span', { class: 'hint', text: `${b.actual.toFixed(0)} % de ${b.target.toFixed(0)} %` })),
       h('div', { class: 'alloc-track', role: 'img', 'aria-label': `${label(b)}: ${b.actual.toFixed(0)} % actual, objetivo ${b.target.toFixed(0)} %` },
-        h('div', { class: 'alloc-fill', style: `width:${Math.min(100, b.actual).toFixed(1)}%` }),
+        h('div', { class: 'alloc-fill mv-llena', style: `width:${Math.min(100, b.actual).toFixed(1)}%` }),
         h('div', { class: 'alloc-target', style: `left:${Math.min(100, b.target).toFixed(1)}%` })),
       h('div', { class: 'alloc-note ' + (off ? 'warn' : ''), text: Math.abs(b.diff) < 1 ? '✓ en el objetivo'
         : b.diff < 0 ? `${off ? '⚠ ' : ''}faltan ${(-b.diff).toFixed(0)} puntos (${formatMoney(b.gapValue, 'USD')})`
@@ -1777,7 +1887,7 @@ function fxInflCard(d) {
 function positionRow(r) {
   const cur = r.currency;
   const price = r.hasPrice ? ` · Precio ${formatMoney(Math.round(r.price), cur)}` : ' · sin precio (a costo)';
-  return h('button', { type: 'button', class: 'item', onclick: () => openPositionDetail(r.symbol) },
+  return h('button', { type: 'button', class: 'item mv-aparece', 'data-mv-id': 'pos-' + r.symbol, onclick: () => openPositionDetail(r.symbol) },
     h('div', { class: 'main' },
       h('div', { class: 'title', text: r.symbol }),
       h('div', { class: 'sub', text: `${fmtQty(r.qty)} acc. · costo prom. ${formatMoney(Math.round(r.avgCost), cur)}` }),
@@ -1809,7 +1919,7 @@ function renderInv(d) {
     const pct = t.cost > 0 ? t.unrealized / t.cost : null;
     cards.append(h('div', { class: 'card' },
       h('div', { class: 'cur', text: `Inversiones · ${CURRENCIES[cur] ? CURRENCIES[cur].label : cur}` }),
-      h('div', { class: 'big', text: formatMoney(t.value, cur) }),
+      h('div', { class: 'big', text: formatMoney(t.value, cur), ...cuenta(t.value, cur, 'inversiones-' + cur) }),
       h('div', { class: 'line' }, h('span', { text: 'Costo' }), h('span', { text: formatMoney(t.cost, cur) })),
       h('div', { class: 'line' }, h('span', { text: 'Ganancia sin vender' }), h('span', { class: toneOf(t.unrealized), text: gainText(t.unrealized, pct, cur) })),
       t.realized !== 0 && h('div', { class: 'line' }, h('span', { text: 'Ganancia realizada' }), h('span', { class: toneOf(t.realized), text: signedMoney(t.realized, cur) })),
@@ -2109,10 +2219,10 @@ const shortMonth = (m) => {
   return new Date(y, mo - 1, 1).toLocaleDateString('es-CO', { month: 'short' }).replace('.', '');
 };
 
-function statTile(label, value, delta) {
+function statTile(label, value, delta, conteo) {
   return h('div', { class: 'tile' },
     h('div', { class: 'lbl', text: label }),
-    h('div', { class: 'val', text: value }),
+    h('div', { class: 'val', text: value, ...(conteo || {}) }),
     delta && h('div', { class: 'delta ' + (delta.tone || ''), text: delta.text }));
 }
 
@@ -2156,9 +2266,10 @@ function renderReportes(d) {
   const prev = monthTotals(d.movs, d.accById, prevMonth)[cur] || { ingresos: 0, gastos: 0 };
   const bal = tot.ingresos - tot.gastos;
   root.append(h('div', { class: 'tiles' },
-    statTile('Ingresos', formatMoney(tot.ingresos, cur), deltaVs(tot.ingresos, prev.ingresos, true, prevMonth)),
-    statTile('Gastos', formatMoney(tot.gastos, cur), deltaVs(tot.gastos, prev.gastos, false, prevMonth)),
-    statTile('Balance', (bal > 0 ? '+' : bal < 0 ? '−' : '') + formatMoney(Math.abs(bal), cur), { text: bal >= 0 ? 'Ahorraste este mes' : 'Gastaste más de lo que entró', tone: bal >= 0 ? 'good' : 'bad' })));
+    statTile('Ingresos', formatMoney(tot.ingresos, cur), deltaVs(tot.ingresos, prev.ingresos, true, prevMonth), cuenta(tot.ingresos, cur, 'r-ingresos')),
+    statTile('Gastos', formatMoney(tot.gastos, cur), deltaVs(tot.gastos, prev.gastos, false, prevMonth), cuenta(tot.gastos, cur, 'r-gastos')),
+    statTile('Balance', (bal > 0 ? '+' : bal < 0 ? '−' : '') + formatMoney(Math.abs(bal), cur), { text: bal >= 0 ? 'Ahorraste este mes' : 'Gastaste más de lo que entró', tone: bal >= 0 ? 'good' : 'bad' },
+      cuenta(bal, cur, 'r-balance', (bal > 0 ? '+' : bal < 0 ? '−' : '') + formatMoney(Math.abs(bal), cur)))));
 
   // --- Gastos por categoría ---
   const ct = categoryTotals(d.movs, d.accById, month, cur, 'gasto');
@@ -2203,7 +2314,7 @@ function renderReportes(d) {
       budCard.append(h('div', { class: 'bud' },
         h('div', { class: 'row' }, h('span', { text: r.name }), h('span', { text: `${formatMoney(r.spent, cur)} / ${formatMoney(r.b.amount, cur)}` })),
         h('div', { class: 'meter ' + st.state, role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(Math.round(st.pct * 100), 999)), 'aria-label': `${r.name}: ${Math.round(st.pct * 100)}% del presupuesto` },
-          h('div', { style: `width:${Math.min(st.pct, 1) * 100}%` })),
+          h('div', { class: 'mv-llena', style: `width:${Math.min(st.pct, 1) * 100}%` })),
         h('div', { class: 'state ' + st.state, text: msg })));
     }
   }
@@ -2354,7 +2465,7 @@ function debtRow(x, d) {
     amt = formatMoney(rem, x.currency);
     cls = x.dir === 'debo' ? 'neg' : 'pos';
   }
-  return h('button', { type: 'button', class: 'item' + (done ? ' done' : ''), onclick: () => openDebtDetail(x.id) },
+  return h('button', { type: 'button', class: 'item mv-aparece' + (done ? ' done' : ''), 'data-mv-id': 'deuda-' + x.id, onclick: () => openDebtDetail(x.id) },
     h('div', { class: 'main' },
       h('div', { class: 'title', text: x.person }),
       h('div', { class: 'sub', text: (x.dir === 'debo' ? 'Le debes · ' : 'Te debe · ') + sub })),
@@ -3082,7 +3193,7 @@ async function doSync(interactive) {
     };
     const res = await runSync({ store, gh, getPassphrase });
     await render();
-    setStatus(`Sincronizado: ${res.pulled} cambio(s) recibido(s)${res.pushed ? ', cambios subidos' : ''}.`, 'ok');
+    setStatus(`Sincronizado: ${res.pulled} cambio(s) recibido(s)${res.pushed ? ', cambios subidos' : ''}.`, 'ok', { check: true });
     maybeCompact(gh);
   } catch (e) {
     if (e.code === 'NEEDS_PASSPHRASE') setStatus('Toca "Sincronizar" para ingresar la contraseña en este dispositivo.', 'warn');
@@ -3130,6 +3241,11 @@ function download(name, text) {
 
 function bindUi() {
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  // Alto de la cabecera fija, para que los títulos de día queden pegados justo debajo.
+  const cabecera = $('header.top');
+  const medirCabecera = () => document.documentElement.style.setProperty('--alto-cabecera', `${cabecera.offsetHeight}px`);
+  if ('ResizeObserver' in window) new ResizeObserver(medirCabecera).observe(cabecera);
+  medirCabecera();
   $('#btn-sync').addEventListener('click', () => doSync(true));
   $('#fab').addEventListener('click', () => (ui.tab === 'deudas' ? openDebtForm() : ui.tab === 'inv' ? openInvForm() : openMovForm()));
   $('#btn-privacy').addEventListener('click', () => setPrivacy(!moneyHidden()));

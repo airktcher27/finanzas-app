@@ -2,6 +2,12 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.16.0 · Tema Sobrio y movimiento.** Nuevo estilo **Sobrio** (12 tonos, en Claro, Oscuro y Negro) y la fila
+> **Movimiento** en Ajustes → Vista (Según el sistema, Completo, Suave o Apagado), compartidos con tus otras apps.
+> Las cifras del Resumen y de Reportes cuentan al aparecer (nunca con los montos ocultos), las barras se llenan, las
+> pestañas se deslizan, la cabecera queda fija y se encoge al bajar, los días de Movimientos quedan pegados arriba, el
+> ＋ se esconde al bajar y aparece un botón para volver arriba. Base común: repo `diseno-apps` 1.0.0 (`css/`, `js/`, `fuentes/`).
+
 > **0.15.4 · Montos difíciles.** Lee montos sin signo de pesos («1.181.700,00») y con signos raros. Un aviso que claramente es
 > un movimiento («Recibiste … en tu cuenta») pero cuyo monto no se puede leer ya no se descarta: entra a la bandeja como
 > *Sin monto* y lo completas con *Editar*.
