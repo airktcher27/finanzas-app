@@ -2,6 +2,10 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.15.4 · Montos difíciles.** Lee montos sin signo de pesos («1.181.700,00») y con signos raros. Un aviso que claramente es
+> un movimiento («Recibiste … en tu cuenta») pero cuyo monto no se puede leer ya no se descarta: entra a la bandeja como
+> *Sin monto* y lo completas con *Editar*.
+
 > **0.15.3 · Saltos de línea.** Separa los avisos con cualquier salto de línea (Android, Windows o los raros) además de
 > la fecha. El error de 0.15.1 venía de los segundos de la fecha, no del Enter de la macro: el Enter está bien.
 

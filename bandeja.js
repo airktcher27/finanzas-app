@@ -31,15 +31,26 @@ export const esSecreto = (texto) => SECRETO_RE.test(fold(texto));
 
 const INGRESO_RE = /\b(recibiste|te (enviaron|envio|llego|llegaron|consignaron|abonaron|transfirieron|pagaron)|recibido|ingreso|ingresaron|abono a tu|consignacion|devolucion|reembolso|reversion|reverso|cashback|te devolvimos|rendimientos?)\b/;
 const GASTO_RE = /\b(compraste|compra|pagaste|pago|enviaste|envio|transferiste|transferencia|retiraste|retiro|debito|debitamos|cargo|cobro|cobramos|suscripcion|recargaste)\b/;
+// Movimiento ya hecho, en pasado (no publicidad del tipo «paga con tu tarjeta»).
+const HECHO_RE = /\b(recibiste|te (llego|enviaron|consignaron|abonaron|transfirieron|pagaron)|enviaste|compraste|pagaste|transferiste|retiraste|recargaste)\b/;
 const CREDITO_RE = /\b(tarjeta de credito|credito|tc|cuotas?)\b/;
 const DEBITO_RE = /\b(tarjeta debito|tarjeta de debito|debito|cuenta|bolsillo|cajita|saldo)\b/;
 
 // Montos: "$12.500", "$ 12,500.00", "COP 12.500", "12.500 pesos", "US$ 9,99", "USD 10".
 const MONTO_RE = /(US\$|USD|U\$S)\s?([\d][\d.,]*)|(\$|COP)\s?([\d][\d.,]*)|([\d][\d.,]*)\s?(COP|pesos|USD|dolares)\b/i;
 
+// Sin símbolo: una cifra con separador de miles («1.181.700,00»), solo si no hay otra cosa.
+const CIFRA_RE = /(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)(?![\d.,]*\d)/;
+
 export function montoDe(texto) {
-  const m = MONTO_RE.exec(String(texto || ''));
-  if (!m) return null;
+  const t = String(texto || '').replace(/[\uFF04\uFE69]/g, '$');
+  let m = MONTO_RE.exec(t);
+  if (!m) {
+    const c = CIFRA_RE.exec(t);
+    if (!c) return null;
+    m = [c[0], undefined, undefined, undefined, undefined, c[1], undefined];
+    m.index = c.index;
+  }
   const usd = !!m[1] || /usd|dolares/i.test(m[6] || '');
   const cifra = (m[2] || m[4] || m[5] || '').replace(/[.,]$/, '');
   const currency = usd ? 'USD' : 'COP';
@@ -74,16 +85,17 @@ function destinoDe(texto) {
   return m ? { id: fuenteDe('', m[1]), frase: m[0] } : { id: '', frase: '' };
 }
 
-// Lee un aviso. Devuelve null si no trae monto o si es un código o clave.
+// Lee un aviso. Devuelve null si es un código o clave, o si no trae monto ni parece un movimiento.
+// Un movimiento claro sin monto legible («Recibiste … en tu cuenta») entra con monto 0, para completarlo.
 export function leerAviso({ texto = '', titulo = '', app = '', fecha = '' } = {}) {
   const todo = [titulo, texto].filter(Boolean).join('. ');
   if (!todo.trim() || esSecreto(todo)) return null;
-  const monto = montoDe(texto) || montoDe(titulo);
-  if (!monto) return null;
-  const base = montoDe(texto) ? texto : titulo;
   const f = fold(todo);
   const ingreso = INGRESO_RE.test(f);
   const gasto = GASTO_RE.test(f);
+  const monto = montoDe(texto) || montoDe(titulo) || (HECHO_RE.test(f) ? { amount: 0, currency: 'COP', index: 0, length: 0, falta: true } : null);
+  if (!monto) return null;
+  const base = montoDe(texto) || monto.falta ? texto : titulo;
   const kind = ingreso && !/\b(compraste|pagaste|enviaste|transferiste|retiraste)\b/.test(f) ? 'ingreso' : 'gasto';
   const destino = destinoDe(todo);
   const tarjeta = CREDITO_RE.test(f) && !/\bpago (de|a) (tu )?tarjeta\b/.test(f) ? 'credito' : DEBITO_RE.test(f) ? 'debito' : '';
@@ -91,6 +103,7 @@ export function leerAviso({ texto = '', titulo = '', app = '', fecha = '' } = {}
     kind,
     amount: monto.amount,
     currency: monto.currency,
+    sinMonto: !!monto.falta,
     comercio: comercioDe(base, montoDe(base)) || (base === titulo ? comercioDe(texto, null) : ''),
     fuente: fuenteDe(app, destino.frase ? todo.replace(destino.frase, ' ') : todo),
     destino: destino.id,
@@ -205,6 +218,7 @@ export function emparejar(items) {
   const gastos = items.filter((x) => x.kind === 'gasto' && x.accountId);
   const ingresos = items.filter((x) => x.kind === 'ingreso' && x.accountId);
   for (const g of gastos) {
+    if (!g.amount) continue;
     const i = ingresos.find((x) => !usados.has(x.id) && x.accountId !== g.accountId && x.amount === g.amount && x.currency === g.currency
       && Math.abs(dia(x.fecha) - dia(g.fecha)) <= 1);
     if (i) { usados.add(i.id); usados.add(g.id); pares.push([g.id, i.id]); }

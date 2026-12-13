@@ -145,6 +145,19 @@ const [l1, l2] = [pegado.slice(0, pegado.indexOf(' 2026-12-12 15:29:44|Nequi')),
 for (const salto of ['\n', '\r\n', '\r', '\u2028', '\n\n']) assert.equal(partirLote(l1 + salto + l2 + salto).length, 2, JSON.stringify(salto));
 ok('parte los avisos pegados o con cualquier salto de línea de la macro (con segundos) y arma la transferencia Nu → Nequi');
 
+// Nubank, dinero recibido por llave (12 dic 2026; nombre y monto cambiados): «en tu cuenta», monto en el título.
+for (const titulo of ['Recibiste $1.181.700,00 en tu cuenta', 'Recibiste $1.181.700 en tu cuenta', 'Recibiste 1.181.700,00 en tu cuenta']) {
+  const [a] = partirLote(`2026-12-12 18:35:17|Nubank|${titulo}|Te llegó dinero de PERSONA EJEMPLO con tu llave.`);
+  const l = leerAviso(a);
+  assert.deepEqual([l.kind, l.amount, l.fuente, l.sinMonto], ['ingreso', 1181700, 'nu', false], titulo);
+  assert.equal(sugerirCuenta(l, accounts).id, 'nud');
+}
+const oculto = leerAviso(partirLote('2026-12-12 18:35:17|Nubank|Recibiste dinero en tu cuenta|Te llegó dinero de PERSONA EJEMPLO con tu llave.')[0]);
+assert.deepEqual([oculto.kind, oculto.amount, oculto.sinMonto], ['ingreso', 0, true]);
+assert.equal(leerAviso({ titulo: 'Rappi', texto: 'Hoy hay descuentos: paga con tu tarjeta y compra más' }), null);
+assert.deepEqual(emparejar([{ id: 'a', kind: 'gasto', accountId: 'nud', amount: 0, currency: 'COP', fecha: '2026-12-12' }, { id: 'b', kind: 'ingreso', accountId: 'nq', amount: 0, currency: 'COP', fecha: '2026-12-12' }]), []);
+ok('lee «Recibiste $… en tu cuenta» de Nu como ingreso, y deja entrar sin monto lo que es claramente un movimiento');
+
 const ahora = Date.parse('2026-12-31T00:00:00Z');
 const regs = [
   { col: 'bandeja', id: 'a', estado: 'hecho', revisado: Date.parse('2026-11-01T00:00:00Z') },

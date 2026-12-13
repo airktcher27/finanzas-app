@@ -86,7 +86,7 @@ function preparar(ctx) {
     const categoryId = e.categoryId !== undefined ? e.categoryId : catSug;
     const acc = d.accById.get(accountId);
     const fecha = lec.fecha || r.fecha;
-    const duplicado = acc ? markDuplicates([{ date: fecha, amount: lec.amount, kind }], d.realMovs, acc.id)[0].duplicate : false;
+    const duplicado = acc && lec.amount ? markDuplicates([{ date: fecha, amount: lec.amount, kind }], d.realMovs, acc.id)[0].duplicate : false;
     const propia = kind === 'gasto' && acc ? cuentaPropiaEn(lec, d.accounts, acc.id) : null;
     return { r, id: r.id, lec, kind, amount: lec.amount, currency: lec.currency, accountId, acc, categoryId, catSug, manual: e.categoryId !== undefined && e.categoryId !== catSug, fecha, duplicado, propia };
   });
@@ -94,6 +94,7 @@ function preparar(ctx) {
   // cuentas («Le enviaste … en su cuenta de Nequi»): es la otra mitad de la transferencia.
   for (const it of items) {
     if (it.kind !== 'ingreso' || it.accountId || (elecciones.get(it.id) || {}).accountId !== undefined) continue;
+    if (!it.amount) continue;
     const g = items.find((x) => x.kind === 'gasto' && x.propia && x.amount === it.amount && x.currency === it.currency
       && x.propia.currency === it.currency && Math.abs(Date.parse(x.fecha) - Date.parse(it.fecha)) <= 864e5);
     if (!g) continue;
@@ -143,7 +144,7 @@ export function abrirBandeja(ctx, mensaje = '') {
     closeSheet();
     openMovForm(null, {
       kind: it.kind, accountId: it.acc ? it.acc.id : (usables[0] || {}).id, categoryId: it.categoryId || '', date: it.fecha,
-      note: it.lec.comercio || '', amount: toInput(it.amount, it.acc ? it.acc.currency : it.currency),
+      note: it.lec.comercio || '', amount: it.amount ? toInput(it.amount, it.acc ? it.acc.currency : it.currency) : '',
       ...(it.propia ? { kind: 'transferencia', toAccountId: it.propia.id, categoryId: '' } : {}),
     }, async (mov) => { await saveRecords([hecho(it, mov.id)]); });
   };
@@ -171,7 +172,7 @@ export function abrirBandeja(ctx, mensaje = '') {
       H('div', { class: 'imp-main' },
         H('div', { class: 'row between' },
           H('span', { class: 'title', text: titulo }),
-          H('span', { class: 'amt ' + (it.kind === 'gasto' ? 'neg' : 'pos'), text: signo + formatMoney(it.amount, it.currency) })),
+          H('span', { class: 'amt ' + (it.kind === 'gasto' ? 'neg' : 'pos'), text: it.amount ? signo + formatMoney(it.amount, it.currency) : 'Sin monto' })),
         H('div', { class: 'sub' }, ctx.shortDate(it.fecha), it.r.hora || null,
           it.lec.fuente && H('span', { class: 'tag', text: nombreFuente(it.lec.fuente) }),
           it.duplicado && H('span', { class: 'tag', text: 'Parece ya registrado' }),
@@ -179,6 +180,7 @@ export function abrirBandeja(ctx, mensaje = '') {
         H('p', { class: 'hint', style: 'margin:0;overflow-wrap:anywhere', text: [it.r.titulo, it.r.texto].filter(Boolean).join(' · ').slice(0, 220) }),
         H('div', { class: 'imp-sel' }, H('span', { class: 'hint', text: 'Tipo' }), kindSel, H('span', { class: 'hint', text: 'Cuenta' }), accSel,
           H('span', { class: 'hint', text: 'Categoría' }), catSel),
+        !it.amount && H('p', { class: 'warn-text', style: 'margin:0', text: 'No pude leer el monto en este aviso: usa Editar y escríbelo.' }),
         otraMoneda && H('p', { class: 'warn-text', style: 'margin:0', text: `El aviso está en ${it.currency} y la cuenta en ${it.acc.currency}: usa Editar.` }),
         H('div', { class: 'row wrap', style: 'gap:6px' },
           H('button', { class: 'btn primary', type: 'button', text: it.propia ? 'Anotar como gasto' : 'Anotar', disabled: !listo(it), onclick: () => anotar(it) }),
