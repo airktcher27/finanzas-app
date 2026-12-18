@@ -23,7 +23,7 @@ import { renderProfesion } from './vista-profesion.js';
 import { abrirBandeja, agregarAvisos, resultadoTexto, limpiezaBandeja, tarjetaResumen, pendientes } from './vista-bandeja.js';
 import { partirLote } from './bandeja.js';
 
-const VERSION = '0.19.0 (precios de Londres)';
+const VERSION = '0.19.1 (precios de Londres)';
 const PX_KEY = 'finanzas.twelve';
 const AV_KEY = 'finanzas.alphavantage';
 const CFG_KEY = 'finanzas.cfg';
@@ -1596,7 +1596,7 @@ async function refreshEstimates(manual) {
       if (!q) continue;
       const lp = lsePrice({ usd: q.usd, fx: d.fx.price, estimate: est[s] && est[s].price });
       if (!lp) continue;
-      if (lp.suspicious) { problems.push(`${s}: el precio de Londres (US$ ${q.usd}) no cuadra con la estimación; se dejó la estimación.`); continue; }
+      if (lp.suspicious) { problems.push(`${s}: el precio de Londres (US$ ${q.usd}) está muy lejos de lo esperado; se dejó la estimación.`); continue; }
       const w = want.find((x) => x.symbol === s);
       recs.push({ col: 'precios', id: 'px-' + s, symbol: s, price: lp.price, currency: 'COP', asOf: Date.now(), source: 'lse', navUsd: q.usd, lseDay: q.day, fx: d.fx.price,
         ...(w ? { anchorPrice: w.anchor.price, anchorDate: w.anchor.date } : {}), deleted: false });
