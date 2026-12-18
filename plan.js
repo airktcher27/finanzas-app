@@ -152,3 +152,13 @@ export function taxYear(ops, year) {
 
 // UVT por año (DIAN). 2027 es el valor del proyecto de resolución de nov. 2026.
 export const UVT = { 2025: 49799, 2026: 52374, 2027: 55673 };
+
+// Precio en pesos desde la cotización en Londres (USD) y la TRM. Si hay una estimación con el índice de
+// referencia y las dos se alejan más de 25 %, el dato de Londres se toma por sospechoso (por ejemplo,
+// llegó en peniques o es otra línea del fondo) y se deja la estimación.
+export function lsePrice({ usd, fx, estimate }) {
+  if (!(usd > 0 && fx > 0)) return null;
+  const price = Math.round(usd * fx);
+  const suspicious = estimate > 0 && Math.abs(price / estimate - 1) > 0.25;
+  return { price, suspicious };
+}

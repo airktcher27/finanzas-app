@@ -153,6 +153,16 @@
           <button id="px-clear" class="btn mv-presiona" type="button">Quitar clave</button>
         </div>
       </form>
+      <p class="hint">Opcional. Con una clave gratis de <strong>Alpha Vantage</strong> (alphavantage.co, 25 consultas al día) la app trae el precio de ISAC, EIMI, IJPA y CSPX en la Bolsa de Londres (en dólares) y lo pasa a pesos con la TRM. Es el valor del fondo; en trii puede variar un poco. Si falla, usa la estimación con Twelve Data.</p>
+      <form id="av-form" class="form" autocomplete="off">
+        <label>Clave de Alpha Vantage
+          <input id="av-key" type="password" autocapitalize="off" spellcheck="false">
+        </label>
+        <div class="row wrap">
+          <button class="btn primary mv-presiona" type="submit">Guardar clave</button>
+          <button id="av-clear" class="btn mv-presiona" type="button">Quitar clave</button>
+        </div>
+      </form>
 
       <h2>Papelera y versiones</h2>
       <div id="history-box"></div>

@@ -2,6 +2,11 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.19.0 · Precios de Londres.** Con una clave gratis de **Alpha Vantage** (Ajustes → Precios de inversiones) la app trae
+> ISAC, EIMI, IJPA y CSPX de la Bolsa de Londres (en USD, `ISAC.LON`…) y los pasa a pesos con la TRM: es el valor del fondo,
+> sin depender de tu último precio. Una consulta por ETF al día (el plan gratis da 25). Si falla, se acaba el cupo o el dato no
+> cuadra (más de 25 % lejos de la estimación), se usa la estimación con Twelve Data. **Revisar prima** llena el NAV solo.
+
 > **0.18.0 · Plan en pesos (trii).** La asignación compara **todo en pesos** (lo de dólares con la TRM de hoy) y trae
 > plantillas del plan (48 %, 65 % o 75 % EE. UU.). Nueva **Próxima compra**: qué ETF toca, cuántas unidades enteras alcanzan
 > con la comisión de trii, lo que sobra y el ahorro que llevas en tu cajita. **Revisar prima** (precio de trii frente al NAV × TRM),
@@ -397,6 +402,7 @@ Dos secciones en **Inversiones**, plegables y que se pueden quitar en Ajustes �
 - `node test-invest.mjs`: posiciones, costo promedio, fracciones, ventas sin respaldo, patrimonio y lectura de respuestas de precios.
 - `node test-import.mjs`: CSV y Excel (separadores, codificación), fechas, montos con signo, columnas, reglas y duplicados.
 - `node test-portfolio.mjs`: comparación con índices (mismas compras y ventas), historial, asignación, sugerencia de compra e historial de precios.
+- `node test-lse.mjs`: respuesta de Alpha Vantage (cotización, símbolo vacío, límite, clave mala), consulta solo de ETF de Londres y precio en pesos con control de datos raros.
 - `node test-plan.mjs`: comisión y unidades enteras, valoración en pesos, próxima compra, exposición, comisiones por año, precio estimado, prima y datos para la renta.
 - `node test-simulador.mjs`: históricos y variantes, rendimiento del periodo, compras del año en pesos y dólares, comparación con cada año y proyección.
 - `node test-ledger.mjs`: lectura de montos (`12.500`, `1,234.56`…), saldos, totales del mes, filtros, resumen, papelera, restaurar versiones, cuotas y búsqueda.

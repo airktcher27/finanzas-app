@@ -138,3 +138,45 @@ export async function fetchSeries(symbols, startDate, apiKey, fetchImpl = fetch)
     clearTimeout(timer);
   }
 }
+
+// ---------- Alpha Vantage: ETF irlandeses en la Bolsa de Londres (plan gratis: 25 consultas al día) ----------
+// Se pide GLOBAL_QUOTE de SIMBOLO.LON, una consulta por símbolo. Para las líneas en dólares (ISAC, EIMI,
+// IJPA, CSPX) el precio llega en USD y es casi el valor del fondo (NAV).
+export const LSE_SYMBOLS = { ISAC: 'ISAC.LON', EIMI: 'EIMI.LON', IJPA: 'IJPA.LON', CSPX: 'CSPX.LON' };
+
+// Interpreta una respuesta de GLOBAL_QUOTE. Devuelve { usd, day } o { error } o { fatal }.
+export function parseAvQuote(json) {
+  if (!json || typeof json !== 'object') return { error: 'Respuesta inesperada' };
+  const info = json.Information || json.Note;
+  if (info) return /api key|apikey|invalid/i.test(info) && !/rate|per day|limit/i.test(info)
+    ? { fatal: 'La clave de Alpha Vantage no es válida.' }
+    : { fatal: 'Se acabaron las consultas gratis de Alpha Vantage por hoy (25 al día).' };
+  if (json['Error Message']) return /apikey|api key/i.test(json['Error Message']) ? { fatal: 'La clave de Alpha Vantage no es válida.' } : { error: 'Símbolo no encontrado en Londres' };
+  const q = json['Global Quote'];
+  if (!q || !Object.keys(q).length) return { error: 'Símbolo no encontrado en Londres' };
+  const usd = Number(q['05. price']);
+  if (!(Number.isFinite(usd) && usd > 0)) return { error: 'Sin precio' };
+  return { usd, day: String(q['07. latest trading day'] || '') };
+}
+
+// Devuelve { quotes: { ISAC: { usd, day } }, errors, fatal }. Consulta uno por uno y para al primer error grave.
+export async function fetchLseQuotes(symbols, apiKey, fetchImpl = fetch) {
+  const quotes = {};
+  const errors = {};
+  let fatal = null;
+  for (const s of [...new Set(symbols)].filter((x) => LSE_SYMBOLS[x])) {
+    const q = new URLSearchParams({ function: 'GLOBAL_QUOTE', symbol: LSE_SYMBOLS[s], apikey: apiKey });
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), 15000) : null;
+    try {
+      const res = await fetchImpl(`https://www.alphavantage.co/query?${q}`, ctl ? { signal: ctl.signal } : {});
+      const r = parseAvQuote(await res.json());
+      if (r.fatal) { fatal = r.fatal; break; }
+      if (r.error) errors[s] = r.error; else quotes[s] = r;
+    } catch {
+      fatal = 'No se pudo conectar con Alpha Vantage (sin internet o el navegador bloqueó la consulta).';
+      break;
+    } finally { if (t) clearTimeout(t); }
+  }
+  return { quotes, errors, fatal };
+}
