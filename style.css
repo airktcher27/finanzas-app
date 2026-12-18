@@ -427,3 +427,29 @@ html[data-estilo="sobrio"] .resumen-apps > .mini-app :is(.mini-etiqueta, .mini-d
 html[data-estilo="sobrio"] .resumen-apps .pista { background: color-mix(in srgb, var(--tinta-tarjeta) 14%, transparent); }
 html[data-estilo="sobrio"] .accion-icono { background: var(--surface); color: var(--accent); }
 html[data-estilo="sobrio"] h1, html[data-estilo="sobrio"] .destacada-cifra, html[data-estilo="sobrio"] .mini-cifra { font-weight: 700; letter-spacing: -0.02em; }
+
+/* Simulador: tu año frente a la historia y proyección */
+.sim-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; margin-bottom: 10px; }
+.sim-sel { display: block; font-size: .85rem; color: var(--muted); }
+.sim-sel select { width: 100%; margin-top: 4px; }
+.sim-big { font-family: var(--font-numeros, inherit); font-size: 2.4rem; font-weight: 700; line-height: 1.1; margin: 6px 0 2px; }
+.sim-big small { font-size: .95rem; font-weight: 500; color: var(--muted); }
+.sim-big.pos { color: var(--ok); } .sim-big.neg { color: var(--danger); }
+.sim-sub { margin: 0 0 14px; }
+.sim-bar { position: relative; height: 10px; background: var(--grid); border-radius: 5px; margin: 18px 6px 4px; }
+.sim-bar i { position: absolute; top: -4px; width: 2px; height: 18px; margin-left: -1px; background: var(--muted); border-radius: 1px; }
+.sim-bar b { position: absolute; top: -9px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: var(--s1); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--s1); }
+.sim-ends { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); margin: 8px 0 10px; }
+.sim-lines .line { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.sim-lines .pos { color: var(--ok); } .sim-lines .neg { color: var(--danger); }
+.sim-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; margin: 8px 0 10px; }
+.sim-fig { background: var(--surface-2, var(--card)); border: 1px solid var(--border); border-radius: var(--radio-chico, 10px); padding: 8px 10px; }
+.sim-fig small { display: block; color: var(--muted); font-size: .78rem; }
+.sim-fig strong { font-family: var(--font-numeros, inherit); font-size: 1.05rem; overflow-wrap: anywhere; }
+.sim-fig.main strong { color: var(--s1); }
+.sim-scroll { overflow-x: auto; max-width: 100%; }
+.sim-hist-in > label { min-width: 0; }
+.sim-hist-in input { width: 100%; min-width: 0; }
+.sim-hist-in { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 8px; }
+.tbl tr.muted td { color: var(--muted); }
+.privado .sim-big, .privado .sim-lines .pos, .privado .sim-lines .neg { color: var(--text); }
