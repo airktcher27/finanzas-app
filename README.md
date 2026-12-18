@@ -2,6 +2,11 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.17.0 · Simulador.** Dos secciones nuevas en **Inversiones** (plegables y quitables en Ajustes → Vista):
+> **Tu año frente a la historia** compara el rendimiento de tus inversiones en el año (en pesos y en dólares, con el efecto
+> del dólar aparte) con lo que habría dado tu portafolio objetivo en cada año desde 2016, y **Proyección con aportes** simula
+> 3.000 futuros con tus aportes por etapa. Detalles en *Simulador* más abajo.
+
 > **0.16.0 · Tema Sobrio y movimiento.** Nuevo estilo **Sobrio** (12 tonos, en Claro, Oscuro y Negro) y la fila
 > **Movimiento** en Ajustes → Vista (Según el sistema, Completo, Suave o Apagado), compartidos con tus otras apps.
 > Las cifras del Resumen y de Reportes cuentan al aparecer (nunca con los montos ocultos), las barras se llenan, las
@@ -338,10 +343,28 @@ Dos secciones nuevas en **Inversiones**, plegables y que se pueden quitar en Aju
 - Cada fila muestra una barra con lo que tienes hoy y una línea con el objetivo, y cuántos puntos (y dólares) te faltan o te sobran. ⚠ si te desvías 5 puntos o más.
 - **¿Cuánto vas a invertir ahora?** Escribe el monto y la app sugiere en qué comprar **sin vender nada**: primero lo que más se aleja del objetivo. Tocar una sugerencia abre la compra con el símbolo puesto.
 
+## Simulador
+
+Dos secciones en **Inversiones**, plegables y que se pueden quitar en Ajustes → Vista → *Inversiones*.
+
+### Tu año frente a la historia
+- Eliges el **año** y el **portafolio objetivo**: Principal (ISAC 75 %, EIMI 15 %, IJPA 10 %; 48 % EE. UU.), 65 % EE. UU. (solo ISAC), 75 % EE. UU. (ISAC 70 %, CSPX 30 %) o 100 % S&P 500 (CSPX).
+- **Datos del año:** valor de todas tus inversiones en pesos al 1 de enero y en la fecha de corte, con la TRM de cada fecha. En el año en curso, si no escribes el valor de corte se usa el de hoy (posiciones en pesos + las de dólares con la TRM de hoy). El cierre que guardas pasa a ser el 1 de enero del año siguiente.
+- Las **compras y ventas** salen solas de tus operaciones del año. Las de dólares usan su TRM; las de pesos, una TRM estimada entre la de enero y la de corte.
+- Calcula tu rendimiento del periodo (Dietz modificado: cada aporte cuenta solo por el tiempo que estuvo invertido) en pesos y en dólares, y el **efecto del dólar** como la diferencia.
+- Lo compara con cada año histórico en el mismo periodo: «le ganaste a 6 de 10 años», una barra con los años y tu punto, y la tabla **Si este año hubiera sido como…** (lo que tendrías con tus mismas compras en las mismas fechas).
+- **Rendimientos históricos:** rendimiento total anual en dólares (NAV) de ISAC, EIMI, IJPA y CSPX que publica iShares, 2016–2025, consultados el 17 dic 2026. 2026 aparece como parcial y no entra en las cuentas. Cada enero agregas el año que terminó (o corriges uno); se sincroniza.
+
+### Proyección con aportes
+- **Supuestos:** valor inicial (vacío = lo que tienes hoy), año de inicio, años a proyectar (hasta 50) y hasta tres etapas de aporte mensual (por defecto $300.000 desde 2027, $600.000 desde 2028 y $1.250.000 desde 2029).
+- Simula 3.000 futuros: cada año toma al azar el rendimiento de uno de los años históricos del portafolio elegido; los aportes del año entran a mitad de año. Muestra el escenario pesimista (10 % peor), medio y optimista (10 % mejor) y lo aportado, con gráfica y tabla.
+- En pesos de hoy, sin inflación, sin cambios del dólar ni comisiones. Con diez años de historia es una guía, no una predicción.
+
 ## Pruebas
 
 - `node test-sync.mjs` (Node 18+): dos dispositivos y un GitHub falso (cifrado, contraseña incorrecta, ediciones, borrados, conflictos, respaldo, compresión y limpieza del historial).
 - `node test-invest.mjs`: posiciones, costo promedio, fracciones, ventas sin respaldo, patrimonio y lectura de respuestas de precios.
 - `node test-import.mjs`: CSV y Excel (separadores, codificación), fechas, montos con signo, columnas, reglas y duplicados.
 - `node test-portfolio.mjs`: comparación con índices (mismas compras y ventas), historial, asignación, sugerencia de compra e historial de precios.
+- `node test-simulador.mjs`: históricos y variantes, rendimiento del periodo, compras del año en pesos y dólares, comparación con cada año y proyección.
 - `node test-ledger.mjs`: lectura de montos (`12.500`, `1,234.56`…), saldos, totales del mes, filtros, resumen, papelera, restaurar versiones, cuotas y búsqueda.

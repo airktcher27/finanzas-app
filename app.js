@@ -16,12 +16,13 @@ import { normSymbol, parseQty, computePositions, firstOversold, valuePositions, 
 import { fetchPrices, fetchTrm, fetchSeries } from './prices.js';
 import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTip, multiLine } from './charts.js';
 import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER } from './portfolio.js';
+import { SIM_ETFS, PARTIAL, VARIANTS, histRows, mix, variantReturns, yearFlows, yearCompare, project } from './simulador.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 import { renderProfesion } from './vista-profesion.js';
 import { abrirBandeja, agregarAvisos, resultadoTexto, limpiezaBandeja, tarjetaResumen, pendientes } from './vista-bandeja.js';
 import { partirLote } from './bandeja.js';
 
-const VERSION = '0.16.0 (sobrio)';
+const VERSION = '0.17.0 (simulador)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -245,6 +246,7 @@ async function loadData() {
   const budgets = live(all, 'presupuestos');
   const benchCfg = live(all, 'config').find((r) => r.id === 'benchmarks') || null;
   const allocCfg = live(all, 'config').find((r) => r.id === 'asignacion') || null;
+  const simCfg = live(all, 'config').find((r) => r.id === 'simulador') || null;
   const rules = live(all, 'reglas');
   const importProfiles = new Map(live(all, 'config').filter((r) => r.id.startsWith('import-')).map((r) => [r.id.slice(7), r]));
   const goals = live(all, 'metas');
@@ -276,6 +278,7 @@ async function loadData() {
     budgets,
     benchCfg,
     allocCfg,
+    simCfg,
     rules,
     importProfiles,
     goals,
@@ -302,7 +305,7 @@ const dayLabel = (ds) => {
 // ---------- Vista (preferencias de este dispositivo) ----------
 const VIEW_KEY = 'finanzas.view';
 const TOGGLE_TABS = [['movs', 'Movimientos'], ['inv', 'Inversiones'], ['deudas', 'Deudas'], ['reportes', 'Reportes'], ['pro', 'Profesión']];
-const INV_SECTIONS = [['inv-bench', 'Comparar con un índice'], ['inv-alloc', 'Asignación y rebalanceo']];
+const INV_SECTIONS = [['inv-bench', 'Comparar con un índice'], ['inv-alloc', 'Asignación y rebalanceo'], ['inv-sim', 'Tu año frente a la historia'], ['inv-proj', 'Proyección con aportes']];
 const TOGGLE_SECTIONS = [['savings', 'Meta de ahorro'], ['cuotas', 'Compras a cuotas'], ['due', 'Vencimientos']];
 function getView() {
   let v = null;
@@ -1338,6 +1341,255 @@ function openAllocForm(rows, targets) {
       h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
 }
 
+// ---------- Simulador: tu año frente a la historia y proyección ----------
+const simCfgOf = (d) => ({ variant: 'p', extra: {}, years: {}, proj: null, ...(d.simCfg || {}) });
+async function saveSim(d, patch) {
+  const c = simCfgOf(d);
+  await saveRecord({ col: 'config', id: 'simulador', variant: c.variant, extra: c.extra, years: c.years, proj: c.proj, year: c.year, ...patch, deleted: false });
+}
+// Valor de hoy de todas tus inversiones en pesos (lo de dólares con la TRM de hoy). null si falta la TRM.
+function invValueCop(d) {
+  const t = d.inv.totals;
+  let v = t.COP ? t.COP.value : 0;
+  if (t.USD && t.USD.value) { if (!(d.fx && d.fx.price > 0)) return null; v += (t.USD.value / 100) * d.fx.price; }
+  return Math.round(v);
+}
+// Datos del año: lo guardado, o lo que se puede deducir (cierre del año anterior, valor y TRM de hoy).
+function simYearData(d, year) {
+  const c = simCfgOf(d);
+  const saved = (c.years || {})[year] || {};
+  const prev = (c.years || {})[year - 1] || {};
+  const thisYear = year === Number(todayStr().slice(0, 4));
+  const pick = (a, b) => (a !== undefined && a !== null && a !== '' ? Number(a) : b);
+  const auto = { v1: thisYear ? invValueCop(d) : null, t1: thisYear && d.fx ? d.fx.price : null };
+  return {
+    v0: pick(saved.v0, pick(prev.v1, null)),
+    t0: pick(saved.t0, pick(prev.t1, null)),
+    v1: pick(saved.v1, auto.v1),
+    t1: pick(saved.t1, auto.t1),
+    cut: saved.cut || (thisYear ? todayStr() : `${year}-12-31`),
+    autoV1: saved.v1 === undefined || saved.v1 === null || saved.v1 === '',
+    saved,
+  };
+}
+
+function renderSimYear(root, d) {
+  const box = collapsible('inv-sim', 'Tu año frente a la historia');
+  root.append(box.el);
+  const c = simCfgOf(d);
+  const nowY = Number(todayStr().slice(0, 4));
+  const years = [...new Set([nowY, ...d.ops.map((o) => Number(o.date.slice(0, 4))), ...Object.keys(c.years || {}).map(Number)])].sort((a, b) => b - a);
+  const year = years.includes(c.year) ? c.year : nowY;
+  const yd = simYearData(d, year);
+  const rets = variantReturns(c.extra, c.variant);
+  const flows = yearFlows(d.ops, year, yd.cut, yd.t0 || 0, yd.t1 || 0);
+  const v0 = yd.v0 || 0;
+  const res = yd.v1 > 0 ? yearCompare({ year, cut: yd.cut, v0, v1: yd.v1, t0: yd.t0 || 0, t1: yd.t1 || 0, flows, rets }) : null;
+
+  const sel = (label, value, options, onchange) => h('label', { class: 'sim-sel' }, label,
+    h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([k, l]) => opt(k, l, String(k) === String(value)))));
+  box.body.append(h('div', { class: 'sim-controls' },
+    sel('Año', year, years.map((y) => [y, String(y)]), (v) => saveSim(d, { year: Number(v) })),
+    sel('Portafolio', c.variant, Object.entries(VARIANTS).map(([k, v]) => [k, v.name]), (v) => saveSim(d, { variant: v }))));
+
+  if (!res || res.me === null) {
+    box.body.append(h('p', { class: 'hint', text: yd.v1 > 0
+      ? 'Falta el valor al 1 de enero o la TRM de alguna compra en pesos para calcular. Revisa los datos del año.'
+      : 'Escribe el valor de tus inversiones en la fecha de corte (o el dólar de hoy, si tienes posiciones en dólares) para comparar tu año con los años pasados.' }));
+  } else {
+    const cutTxt = fmtDayFull(yd.cut);
+    box.body.append(
+      h('div', { class: 'sim-big ' + toneOf(res.me) }, h('span', { text: pctTxt1(res.me) }), h('small', { text: res.ru !== null ? ' en dólares' : ' en pesos' })),
+      h('p', { class: 'sim-sub', text: `Del 1 de enero al ${cutTxt}. Le ganaste a ${res.beat} de ${res.rows.length} años históricos en el mismo periodo; el año típico habría dado ${pctTxt1(res.median)}.${res.ru === null ? ' Escribe las TRM para separar el efecto del dólar.' : ''}` }));
+    const lo = Math.min(res.lo, res.me);
+    const hi = Math.max(res.hi, res.me);
+    const pos = (v) => `${(((v - lo) / (hi - lo || 1)) * 92 + 4).toFixed(1)}%`;
+    box.body.append(h('div', { class: 'sim-bar', role: 'img', 'aria-label': `Tu rendimiento ${pctTxt1(res.me)} entre los años históricos, de ${pctTxt1(res.lo)} a ${pctTxt1(res.hi)}` },
+      res.rows.map((x) => h('i', { style: `left:${pos(x.p)}`, title: `${x.y}: ${pctTxt1(x.p)}` })),
+      h('b', { style: `left:${pos(res.me)}` })),
+    h('div', { class: 'sim-ends' }, h('span', { text: `Peor año ${pctTxt1(res.lo)}` }), h('span', { text: `Mejor año ${pctTxt1(res.hi)}` })));
+    const line = (a, b, cls) => h('div', { class: 'line' }, h('span', { text: a }), h('span', { class: cls || '', text: b }));
+    box.body.append(h('div', { class: 'sim-lines' },
+      line('Rendimiento en pesos', pctTxt1(res.rc), toneOf(res.rc)),
+      line('Rendimiento en dólares', pctTxt1(res.ru), toneOf(res.ru)),
+      res.fxEffect !== null && line('Efecto del dólar', pctTxt1(res.fxEffect), toneOf(res.fxEffect)),
+      line(`Compras netas del año (${flows.length})`, formatMoney(Math.round(res.net), 'COP')),
+      line('Ganancia en pesos', signedMoney(Math.round(yd.v1 - v0 - res.net), 'COP'), toneOf(yd.v1 - v0 - res.net))));
+    if (res.rows.some((x) => x.value !== null)) {
+      box.body.append(tableView(['Como en', 'Periodo', 'Tendrías', 'Diferencia'],
+        [...res.rows].sort((a, b) => b.p - a.p).map((x) => [String(x.y), pctTxt1(x.p), x.value === null ? '—' : formatMoney(x.value, 'COP'), x.value === null ? '—' : signedMoney(yd.v1 - x.value, 'COP')]),
+        'Si este año hubiera sido como…'));
+    }
+  }
+  box.body.append(h('div', { class: 'list', style: 'margin-top:10px' },
+    h('button', { type: 'button', class: 'item', onclick: () => openSimYearForm(d, year) },
+      h('div', { class: 'main' }, h('div', { class: 'title', text: `Datos de ${year}` }),
+        h('div', { class: 'sub', text: `1 ene: ${yd.v0 !== null ? formatMoney(yd.v0, 'COP') : 'sin dato'} · corte: ${yd.v1 ? formatMoney(yd.v1, 'COP') : 'sin dato'}${yd.autoV1 && yd.v1 ? ' (hoy)' : ''}` })),
+      h('div', { class: 'amt', text: 'Editar' })),
+    h('button', { type: 'button', class: 'item', onclick: () => openSimHistForm(d) },
+      h('div', { class: 'main' }, h('div', { class: 'title', text: 'Rendimientos históricos' }),
+        h('div', { class: 'sub', text: `${rets.length} años (${rets[0].y}–${rets[rets.length - 1].y}) · agrega cada enero el año que terminó` })),
+      h('div', { class: 'amt', text: 'Ver' }))),
+    h('p', { class: 'hint', style: 'margin-top:8px', text: 'Las compras y ventas salen de tus operaciones del año. Compara en dólares para que el dólar no confunda; los años históricos son el rendimiento en dólares de cada ETF (iShares). Al cerrar el año, guarda el valor del 31 de diciembre: será el punto de partida del siguiente.' }));
+}
+
+function openSimYearForm(d, year) {
+  const yd = simYearData(d, year);
+  const err = h('p', { class: 'error', hidden: true });
+  const money = (v) => (v === null || v === undefined ? '' : toInput(v, 'COP'));
+  const rate = (v) => (v ? String(v).replace('.', ',') : '');
+  const field = (label, name, value, ph) => h('label', {}, label, h('input', { type: 'text', name, inputmode: 'decimal', autocomplete: 'off', placeholder: ph || '', value }));
+  openSheet(h('form', { class: 'form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const f = ev.target.elements;
+    const amt = (x) => (x.trim() ? parseAmount(x, 'COP') : null);
+    const trm = (x) => (x.trim() ? parseQty(x) : null);
+    const rec = { v0: amt(f.v0.value), t0: trm(f.t0.value), v1: amt(f.v1.value), t1: trm(f.t1.value), cut: f.cut.value || null };
+    if ([rec.t0, rec.t1].some((x) => x !== null && (x < 500 || x > 20000))) { err.textContent = 'La TRM debe ser el valor del dólar en pesos, por ejemplo 3.517,40.'; err.hidden = false; return; }
+    if (rec.cut && !rec.cut.startsWith(String(year))) { err.textContent = `La fecha de corte debe ser de ${year}.`; err.hidden = false; return; }
+    const c = simCfgOf(d);
+    closeSheet();
+    await saveSim(d, { years: { ...c.years, [year]: rec } });
+  } },
+    h('h3', { text: `Datos de ${year}` }),
+    h('p', { class: 'hint', text: 'Valores en pesos de todas tus inversiones, como los ves en tus apps. Si dejas el valor de corte vacío se usa el de hoy (solo en el año en curso).' }),
+    field('Valor al 1 de enero', 'v0', money(yd.saved.v0 ?? yd.v0), 'Ej: 3.600.000'),
+    field('TRM al 1 de enero', 't0', rate(yd.saved.t0 ?? yd.t0), 'Ej: 3.757,20'),
+    field('Valor en la fecha de corte', 'v1', money(yd.saved.v1), yd.v1 ? `Hoy: ${toInput(yd.v1, 'COP')}` : 'Ej: 4.200.000'),
+    field('TRM en la fecha de corte', 't1', rate(yd.saved.t1), yd.t1 ? `Hoy: ${String(yd.t1).replace('.', ',')}` : 'Ej: 3.517,40'),
+    h('label', {}, 'Fecha de corte', h('input', { type: 'date', name: 'cut', value: yd.saved.cut || '' })),
+    h('button', { class: 'btn', type: 'button', text: 'Usar valor y TRM de hoy como cierre', disabled: !yd.v1, onclick: (e) => {
+      const f = e.target.form.elements;
+      if (yd.v1) f.v1.value = toInput(yd.v1, 'COP');
+      if (yd.t1) f.t1.value = rate(yd.t1);
+      f.cut.value = todayStr().startsWith(String(year)) ? todayStr() : `${year}-12-31`;
+    } }),
+    err,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', text: 'Cancelar', onclick: closeSheet }),
+      h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
+}
+
+function openSimHistForm(d) {
+  const c = simCfgOf(d);
+  const rows = histRows(c.extra);
+  const err = h('p', { class: 'error', hidden: true });
+  const fmt = (v) => `${String(v).replace('.', ',')}%`;
+  const w = (VARIANTS[c.variant] || VARIANTS.p).w;
+  openSheet(h('form', { class: 'form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const f = ev.target.elements;
+    const y = Math.round(Number(f.y.value));
+    const vals = SIM_ETFS.map((s) => parseFloat(String(f[s].value).replace(',', '.')));
+    if (!(y >= 1990 && y <= 2100) || vals.some((v) => !Number.isFinite(v) || v < -95 || v > 500)) { err.textContent = 'Escribe el año y el rendimiento de los cuatro ETF en %, por ejemplo 22,4 o -18,2.'; err.hidden = false; return; }
+    closeSheet();
+    await saveSim(d, { extra: { ...c.extra, [y]: vals } });
+  } },
+    h('h3', { text: 'Rendimientos históricos' }),
+    h('p', { class: 'hint', text: 'Rendimiento total anual en dólares (valor del fondo). El dato está en la ficha de cada ETF en ishares.com, en «Rentabilidad por año natural». Los años parciales no entran en las cuentas.' }),
+    h('div', { class: 'sim-scroll' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, h('th', { text: 'Año' }), SIM_ETFS.map((s) => h('th', { class: 'num', text: s })), h('th', { class: 'num', text: 'Tuyo' }))),
+      h('tbody', {},
+        rows.map((x) => h('tr', {}, h('td', { text: `${x.y}${x.mine ? ' ✎' : ''}` }), x.r.map((v) => h('td', { class: 'num', text: fmt(v) })), h('td', { class: 'num', text: pctTxt1(mix(x.r, w)) }))),
+        Object.entries(PARTIAL).filter(([y]) => !rows.some((x) => x.y === Number(y))).map(([y, r]) =>
+          h('tr', { class: 'muted' }, h('td', { text: `${y} (parcial)` }), r.map((v) => h('td', { class: 'num', text: fmt(v) })), h('td', { class: 'num', text: pctTxt1(mix(r, w)) })))))),
+    h('div', { class: 'section-title', text: 'Agregar o corregir un año' }),
+    h('div', { class: 'sim-hist-in' },
+      h('label', {}, 'Año', h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', name: 'y', step: '1', value: String(Number(todayStr().slice(0, 4)) - (todayStr().slice(5, 7) === '12' ? 0 : 1)) })),
+      SIM_ETFS.map((s) => h('label', {}, `${s} %`, h('input', { type: 'text', name: s, inputmode: 'decimal', autocomplete: 'off' })))),
+    err,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', text: 'Cerrar', onclick: closeSheet }),
+      h('button', { class: 'btn primary', type: 'submit', text: 'Guardar año' }))));
+}
+
+const PROJ_DEFAULT = { start: null, from: null, years: 30, phases: [{ from: 2027, monthly: 300000 }, { from: 2028, monthly: 600000 }, { from: 2029, monthly: 1250000 }] };
+function projCfg(d) {
+  const c = simCfgOf(d);
+  const p = { ...PROJ_DEFAULT, ...(c.proj || {}) };
+  const nowY = Number(todayStr().slice(0, 4));
+  return { ...p, from: p.from || nowY + 1, start: p.start === null || p.start === undefined ? (invValueCop(d) || 0) : p.start, startAuto: p.start === null || p.start === undefined };
+}
+
+function renderProjection(root, d) {
+  const box = collapsible('inv-proj', 'Proyección con aportes');
+  root.append(box.el);
+  const c = simCfgOf(d);
+  const p = projCfg(d);
+  const rets = variantReturns(c.extra, c.variant);
+  const pr = project({ start: p.start, fromYear: p.from, years: p.years, phases: p.phases, rets });
+  const L = pr.years.length - 1;
+  const yE = pr.years[L];
+  box.body.append(h('p', { class: 'hint', text: `Portafolio: ${(VARIANTS[c.variant] || VARIANTS.p).name}. Simula 3.000 futuros tomando cada año el rendimiento de uno de los ${rets.length} años históricos.` }));
+  const card = (label, v, cls) => h('div', { class: 'sim-fig ' + (cls || '') }, h('small', { text: label }), h('strong', { text: formatMoney(v, 'COP') }));
+  box.body.append(h('div', { class: 'sim-figs' },
+    card('Aportado en total', pr.paid[L]),
+    card(`Pesimista en ${yE}`, pr.lo[L]),
+    card(`Medio en ${yE}`, pr.md[L], 'main'),
+    card(`Optimista en ${yE}`, pr.hi[L])));
+  const pts = (arr) => arr.map((v, i) => ({ date: `${pr.years[i]}-12-31`, value: v, full: String(pr.years[i]), label: i === 0 || i === L || pr.years[i] % 5 === 0 ? String(pr.years[i]) : '' }));
+  const series = [
+    { name: 'Medio', short: 'Medio', color: 'var(--s1)', main: true, points: pts(pr.md) },
+    { name: 'Optimista (10 % mejor)', short: 'Optim.', color: 'var(--s2)', points: pts(pr.hi) },
+    { name: 'Pesimista (10 % peor)', short: 'Pesim.', color: 'var(--s3)', points: pts(pr.lo) },
+    { name: 'Aportado', short: 'Aport.', color: 'var(--muted)', points: pts(pr.paid) },
+  ];
+  const chart = h('div', { class: 'chart-card' }, h('h3', { text: 'Valor proyectado' }),
+    h('div', { class: 'legend' }, series.map((sr) => h('span', {}, h('i', { style: `background:${sr.color}` }), sr.name))));
+  box.body.append(chart);
+  if (pr.years.length > 1) {
+    requestAnimationFrame(() => {
+      if (!chart.isConnected) return;
+      chart.append(multiLine(chart.clientWidth - 28, series, 'COP', 'Proyección del valor del portafolio'),
+        tableView(['Año', 'Aportado', 'Pesimista', 'Medio', 'Optimista'], pr.years.map((y, i) => [String(y), formatMoney(pr.paid[i], 'COP'), formatMoney(pr.lo[i], 'COP'), formatMoney(pr.md[i], 'COP'), formatMoney(pr.hi[i], 'COP')])));
+    });
+  }
+  const phTxt = [...p.phases].sort((a, b) => a.from - b.from).map((x) => `${formatMoney(x.monthly, 'COP')}/mes desde ${x.from}`).join(' · ');
+  box.body.append(h('div', { class: 'list', style: 'margin-top:10px' },
+    h('button', { type: 'button', class: 'item', onclick: () => openProjForm(d) },
+      h('div', { class: 'main' }, h('div', { class: 'title', text: 'Supuestos' }),
+        h('div', { class: 'sub', text: `Desde ${p.from} · ${p.years} años · inicia con ${formatMoney(p.start, 'COP')}${p.startAuto ? ' (hoy)' : ''}` }),
+        h('div', { class: 'sub', text: phTxt })),
+      h('div', { class: 'amt', text: 'Editar' }))),
+    h('p', { class: 'hint', style: 'margin-top:8px', text: 'En pesos de hoy sin descontar inflación, sin cambios del dólar ni comisiones. Con solo diez años de historia es una guía, no una predicción.' }));
+}
+
+function openProjForm(d) {
+  const c = simCfgOf(d);
+  const p = projCfg(d);
+  const err = h('p', { class: 'error', hidden: true });
+  const ph = [...p.phases].sort((a, b) => a.from - b.from);
+  while (ph.length < 3) ph.push({ from: '', monthly: '' });
+  openSheet(h('form', { class: 'form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const f = ev.target.elements;
+    const from = Math.round(Number(f.from.value));
+    const years = Math.round(Number(f.years.value));
+    const startRaw = f.start.value.trim();
+    const start = startRaw ? parseAmount(startRaw, 'COP') : null;
+    const phases = ph.map((_, i) => ({ from: Math.round(Number(f['pf' + i].value)), monthly: f['pm' + i].value.trim() ? parseAmount(f['pm' + i].value, 'COP') : null }))
+      .filter((x) => x.from && x.monthly !== null);
+    if (!(from >= 2000 && from <= 2100) || !(years >= 1 && years <= 50)) { err.textContent = 'Revisa el año de inicio y los años a proyectar (1 a 50).'; err.hidden = false; return; }
+    if (!phases.length) { err.textContent = 'Escribe al menos un aporte mensual con su año de inicio.'; err.hidden = false; return; }
+    closeSheet();
+    await saveSim(d, { proj: { start, from, years, phases } });
+  } },
+    h('h3', { text: 'Supuestos de la proyección' }),
+    h('label', {}, 'Valor inicial (vacío = lo que tienes hoy)', h('input', { type: 'text', name: 'start', inputmode: 'decimal', autocomplete: 'off', value: p.startAuto ? '' : toInput(p.start, 'COP'), placeholder: toInput(invValueCop(d) || 0, 'COP') })),
+    h('div', { class: 'sim-hist-in' },
+      h('label', {}, 'Año de inicio', h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', name: 'from', step: '1', value: String(p.from) })),
+      h('label', {}, 'Años a proyectar', h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', name: 'years', step: '1', value: String(p.years) }))),
+    h('div', { class: 'section-title', text: 'Aporte mensual por etapa' }),
+    ph.map((x, i) => h('div', { class: 'sim-hist-in' },
+      h('label', {}, 'Desde el año', h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', name: 'pf' + i, step: '1', value: x.from ? String(x.from) : '' })),
+      h('label', {}, 'Aporte al mes', h('input', { type: 'text', name: 'pm' + i, inputmode: 'decimal', autocomplete: 'off', value: x.monthly !== '' && x.monthly !== null ? toInput(x.monthly, 'COP') : '' })))),
+    h('p', { class: 'hint', text: `Portafolio: ${(VARIANTS[c.variant] || VARIANTS.p).name} (se cambia en «Tu año frente a la historia»).` }),
+    err,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', text: 'Cancelar', onclick: closeSheet }),
+      h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
+}
+
 // ---------- Importar extractos ----------
 let xlsxLoading = null;
 function loadXlsx() {
@@ -1948,6 +2200,8 @@ function renderInv(d) {
   const hiddenSec = getView().hiddenSections;
   if (totals.USD && !hiddenSec.includes('inv-bench')) renderBenchmark(root, d);
   if (totals.USD && !hiddenSec.includes('inv-alloc')) renderAllocation(root, d);
+  if (!hiddenSec.includes('inv-sim')) renderSimYear(root, d);
+  if (!hiddenSec.includes('inv-proj')) renderProjection(root, d);
 
   if (closed.length) {
     root.append(h('div', { class: 'section-title', text: 'Cerradas' }), h('div', { class: 'list' }, closed.map((r) =>
