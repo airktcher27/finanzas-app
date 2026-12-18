@@ -13,18 +13,19 @@ import {
   savingsMonth, savingsYear, goalTargets, yearNeeded,
 } from './ledger.js';
 import { normSymbol, parseQty, computePositions, firstOversold, valuePositions, invFlows } from './invest.js';
-import { fetchPrices, fetchTrm, fetchSeries } from './prices.js';
+import { fetchPrices, fetchTrm, fetchSeries, fetchLseQuotes } from './prices.js';
 import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTip, multiLine } from './charts.js';
 import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER, closeOn } from './portfolio.js';
-import { PROXIES, REGION_DEFAULTS, TARGET_PRESETS, FEE_DEFAULT, copRows, nextPurchase, exposure, feesByYear, estimatePrice, premium, taxYear, UVT } from './plan.js';
+import { PROXIES, REGION_DEFAULTS, TARGET_PRESETS, FEE_DEFAULT, copRows, nextPurchase, exposure, feesByYear, estimatePrice, premium, taxYear, UVT, lsePrice } from './plan.js';
 import { SIM_ETFS, PARTIAL, VARIANTS, histRows, mix, variantReturns, yearFlows, yearCompare, project } from './simulador.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 import { renderProfesion } from './vista-profesion.js';
 import { abrirBandeja, agregarAvisos, resultadoTexto, limpiezaBandeja, tarjetaResumen, pendientes } from './vista-bandeja.js';
 import { partirLote } from './bandeja.js';
 
-const VERSION = '0.18.0 (plan en pesos)';
+const VERSION = '0.19.0 (precios de Londres)';
 const PX_KEY = 'finanzas.twelve';
+const AV_KEY = 'finanzas.alphavantage';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
 
@@ -1408,13 +1409,15 @@ function openPremiumForm(d, symbols, prices) {
     out.className = 'premium-out ' + (pr > 0.01 ? 'neg' : pr < -0.01 ? 'pos' : '');
     out.textContent = `Valor del fondo en pesos: ${formatMoney(fair, 'COP')}. ${pr > 0.01 ? `trii está ${pctTxt1(pr).replace('+', '')} por encima: espera o pon una orden límite más baja.` : pr < -0.01 ? `trii está ${pctTxt1(-pr).replace('+', '')} por debajo: buen precio.` : 'Precio justo (diferencia menor de 1 %).'}`;
   };
-  sym.addEventListener('change', () => { const v = prices[sym.value]; if (v && !pin.value) pin.value = toInput(v, 'COP'); upd(); });
+  const fillNav = () => { const r = d.prices.get(sym.value); if (r && r.source === 'lse' && r.navUsd > 0) nav.value = String(r.navUsd).replace('.', ','); };
+  sym.addEventListener('change', () => { const v = prices[sym.value]; if (v && !pin.value) pin.value = toInput(v, 'COP'); fillNav(); upd(); });
+  fillNav();
   for (const i of [pin, nav, fxIn]) i.addEventListener('input', upd);
   if (prices[sym.value]) pin.value = toInput(prices[sym.value], 'COP');
   upd();
   openSheet(h('div', { class: 'form' },
     h('h3', { text: 'Revisar prima' }),
-    h('p', { class: 'hint', text: 'Compara el precio en trii con el valor real del fondo. El NAV (en USD) está en la ficha del ETF en ishares.com, arriba a la derecha («NAV a …»).' }),
+    h('p', { class: 'hint', text: 'Compara el precio en trii con el valor real del fondo. El NAV (en USD) está en la ficha del ETF en ishares.com, arriba a la derecha («NAV a …»). Con la clave de Alpha Vantage se llena solo con el precio en Londres.' }),
     h('label', {}, 'ETF', sym),
     h('label', {}, 'Precio en trii (pesos)', pin),
     h('label', {}, 'NAV del fondo (USD)', nav),
@@ -1559,10 +1562,12 @@ const isoDay = (ms) => { const t = new Date(ms); return `${t.getFullYear()}-${St
 async function refreshEstimates(manual) {
   const d = ui.data;
   const key = getPxKey();
-  if (!d || !key || !(d.fx && d.fx.price > 0)) return { recs: [], problems: [] };
+  const avKey = getAvKey();
+  if (!d || !(key || avKey) || !(d.fx && d.fx.price > 0)) return { recs: [], problems: [] };
   const problems = [];
   const want = [];
-  for (const r of d.inv.rows.filter((x) => x.open && x.currency === 'COP' && PROXIES[x.symbol])) {
+  const mgc = d.inv.rows.filter((x) => x.open && x.currency === 'COP' && PROXIES[x.symbol]);
+  for (const r of mgc) {
     const rec = d.prices.get(r.symbol);
     let anchor = rec && rec.anchorPrice > 0 ? { price: rec.anchorPrice, date: rec.anchorDate }
       : rec && rec.source === 'manual' && rec.price > 0 ? { price: rec.price, date: isoDay(rec.asOf) } : null;
@@ -1570,9 +1575,43 @@ async function refreshEstimates(manual) {
     if (lastOp && (!anchor || lastOp.date > anchor.date)) anchor = { price: lastOp.price, date: lastOp.date };
     if (anchor && anchor.date) want.push({ symbol: r.symbol, proxy: PROXIES[r.symbol], anchor });
   }
-  if (!want.length) return { recs: [], problems };
-  const start = addDays(want.map((w) => w.anchor.date).sort()[0], -7);
   const today = todayStr();
+  const est = {};
+  if (key && want.length) await estimateWithProxies(want, key, today, est, problems);
+  const recs = [];
+  const lseSyms = new Set();
+  if (avKey && mgc.length) {
+    let lse = (await store.getMeta('lseCache')) || { on: '', tried: '', data: {} };
+    const syms = mgc.map((r) => r.symbol);
+    const need = manual ? syms : syms.filter((s) => !(lse.on === today && lse.data[s]));
+    if (need.length && (manual || lse.tried !== today)) {
+      const r = await fetchLseQuotes(need, avKey);
+      if (r.fatal) problems.push(r.fatal);
+      for (const [k, v] of Object.entries(r.errors)) problems.push(`${k} en Londres: ${v}.`);
+      lse = { on: today, tried: today, data: { ...(lse.on === today ? lse.data : {}), ...r.quotes } };
+      await store.setMeta('lseCache', lse);
+    }
+    for (const s of syms) {
+      const q = lse.on === today ? lse.data[s] : null;
+      if (!q) continue;
+      const lp = lsePrice({ usd: q.usd, fx: d.fx.price, estimate: est[s] && est[s].price });
+      if (!lp) continue;
+      if (lp.suspicious) { problems.push(`${s}: el precio de Londres (US$ ${q.usd}) no cuadra con la estimación; se dejó la estimación.`); continue; }
+      const w = want.find((x) => x.symbol === s);
+      recs.push({ col: 'precios', id: 'px-' + s, symbol: s, price: lp.price, currency: 'COP', asOf: Date.now(), source: 'lse', navUsd: q.usd, lseDay: q.day, fx: d.fx.price,
+        ...(w ? { anchorPrice: w.anchor.price, anchorDate: w.anchor.date } : {}), deleted: false });
+      lseSyms.add(s);
+    }
+  }
+  for (const [s, r] of Object.entries(est)) if (!lseSyms.has(s)) recs.push(r);
+  if (manual && !recs.length && !problems.length) problems.push('No hay ETF del MGC con precio de referencia para estimar.');
+  return { recs, problems };
+}
+
+// Estimación con el ETF de EE. UU. que sigue el mismo índice (Twelve Data) y la TRM. Llena `out` por símbolo.
+async function estimateWithProxies(want, key, today, out, problems) {
+  const d = ui.data;
+  const start = addDays(want.map((w) => w.anchor.date).sort()[0], -7);
   let cache = (await store.getMeta('proxySeries')) || { on: '', start: '', data: {} };
   const proxies = [...new Set(want.map((w) => w.proxy))];
   if (!(cache.on === today && cache.start <= start && proxies.every((p) => cache.data[p]))) {
@@ -1582,17 +1621,14 @@ async function refreshEstimates(manual) {
     if (Object.keys(r.series).length) { cache = { on: today, start, data: { ...(cache.on === today ? cache.data : {}), ...r.series } }; await store.setMeta('proxySeries', cache); }
   }
   const trm = (await store.getMeta('trmCache')) || {};
-  const recs = [];
   for (const w of want) {
     const s = cache.data[w.proxy];
     if (!s) continue;
     if (!trm[w.anchor.date]) { const t = await fetchTrm(w.anchor.date); if (t.rate) trm[w.anchor.date] = t.rate; else { problems.push(`TRM del ${w.anchor.date}: ${t.error}`); continue; } }
     const price = estimatePrice({ anchorPrice: w.anchor.price, proxyAt: closeOn(s, w.anchor.date), proxyNow: s[s.length - 1][1], fxAt: trm[w.anchor.date], fxNow: d.fx.price });
-    if (price) recs.push({ col: 'precios', id: 'px-' + w.symbol, symbol: w.symbol, price, currency: 'COP', asOf: Date.now(), source: 'estimado', proxy: w.proxy, anchorPrice: w.anchor.price, anchorDate: w.anchor.date, deleted: false });
+    if (price) out[w.symbol] = ({ col: 'precios', id: 'px-' + w.symbol, symbol: w.symbol, price, currency: 'COP', asOf: Date.now(), source: 'estimado', proxy: w.proxy, anchorPrice: w.anchor.price, anchorDate: w.anchor.date, deleted: false });
   }
   await store.setMeta('trmCache', trm);
-  if (manual && !recs.length && !problems.length) problems.push('No hay ETF del MGC con precio de referencia para estimar.');
-  return { recs, problems };
 }
 
 function openAllocForm(rows, targets) {
@@ -2285,6 +2321,7 @@ function renderHistoryBox() {
 
 // ---------- Inversiones ----------
 const getPxKey = () => { try { return localStorage.getItem(PX_KEY) || ''; } catch { return ''; } };
+const getAvKey = () => { try { return localStorage.getItem(AV_KEY) || ''; } catch { return ''; } };
 const fmtQty = (q) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 8 }).format(q);
 const signedMoney = (v, cur) => (v > 0 ? '+' : v < 0 ? '−' : '') + formatMoney(Math.abs(v), cur);
 const pctTxt = (p) => (p === null || p === undefined ? '' : `${p > 0 ? '+' : p < 0 ? '−' : ''}${(Math.abs(p) * 100).toFixed(1).replace('.', ',')}%`);
@@ -2438,7 +2475,7 @@ function fxInflCard(d) {
 function positionRow(r) {
   const cur = r.currency;
   const pxr = ui.data && ui.data.prices.get(r.symbol);
-  const price = r.hasPrice ? ` · Precio ${pxr && pxr.source === 'estimado' ? '≈ ' : ''}${formatMoney(Math.round(r.price), cur)}` : ' · sin precio (a costo)';
+  const price = r.hasPrice ? ` · Precio ${pxr && (pxr.source === 'estimado' || pxr.source === 'lse') ? '≈ ' : ''}${formatMoney(Math.round(r.price), cur)}` : ' · sin precio (a costo)';
   return h('button', { type: 'button', class: 'item mv-aparece', 'data-mv-id': 'pos-' + r.symbol, onclick: () => openPositionDetail(r.symbol) },
     h('div', { class: 'main' },
       h('div', { class: 'title', text: r.symbol }),
@@ -2525,11 +2562,11 @@ async function refreshPrices(manual) {
     if (manual) { ui.pxMsg = 'No hay posiciones para actualizar.'; await render(); }
     return;
   }
-  if (!key) {
+  if (!key && !getAvKey()) {
     if (manual) {
       openSheet(h('div', { class: 'form' },
         h('h3', { text: 'Precios automáticos' }),
-        h('p', { class: 'hint', text: 'Para traer precios solos necesitas una clave gratis de Twelve Data (en Ajustes se guarda). Mientras tanto puedes escribir el precio a mano: toca una posición y usa "Precio actual".' }),
+        h('p', { class: 'hint', text: 'Para traer precios solos necesitas una clave gratis de Twelve Data (acciones de EE. UU.) o de Alpha Vantage (ETF irlandeses en Londres); se guardan en Ajustes. Mientras tanto puedes escribir el precio a mano: toca una posición y usa "Precio actual".' }),
         h('div', { class: 'row end wrap' },
           h('button', { class: 'btn', type: 'button', text: 'Cerrar', onclick: closeSheet }),
           h('button', { class: 'btn primary', type: 'button', text: 'Ir a Ajustes', onclick: () => { closeSheet(); showTab('ajustes'); } }))));
@@ -2540,11 +2577,11 @@ async function refreshPrices(manual) {
   ui.pxBusy = true;
   ui.pxMsg = 'Consultando precios…';
   if (ui.tab === 'inv') await render();
-  const res = syms.length ? await fetchPrices(syms, key) : { prices: {}, errors: {}, skipped: [], fatal: null };
+  const res = syms.length && key ? await fetchPrices(syms, key) : { prices: {}, errors: {}, skipped: [], fatal: null };
   const now = Date.now();
   const recs = Object.entries(res.prices).map(([symbol, price]) => ({ col: 'precios', id: 'px-' + symbol, symbol, price, currency: 'USD', asOf: now, source: 'api', deleted: false }));
   const problems = [];
-  // ETF del MGC: precio estimado con su índice de referencia en EE. UU. y la TRM.
+  // ETF del MGC: precio en Londres × TRM (Alpha Vantage) o estimado con su índice de referencia en EE. UU.
   try { const e = await refreshEstimates(manual); recs.push(...e.recs); problems.push(...e.problems); } catch (e) { problems.push('No se pudieron estimar los precios en pesos.'); }
   ui.pxBusy = false;
   if (res.fatal) problems.push(res.fatal);
@@ -2587,7 +2624,7 @@ function openPositionDetail(symbol) {
     h('form', { class: 'form', onsubmit: savePrice },
       h('label', {}, `Precio actual por acción (${cur})`,
         h('input', { type: 'text', name: 'px', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ej: 200,99', value: px ? toInput(Math.round(px.price), cur) : '' })),
-      px && h('p', { class: 'hint', style: 'margin:0', text: `${px.source === 'api' ? 'Traído automáticamente' : px.source === 'estimado' ? `Estimado con ${px.proxy} y la TRM desde tu precio del ${px.anchorDate}` : 'Escrito a mano'} ${timeAgo(px.asOf)}.` }),
+      px && h('p', { class: 'hint', style: 'margin:0', text: `${px.source === 'api' ? 'Traído automáticamente' : px.source === 'estimado' ? `Estimado con ${px.proxy} y la TRM desde tu precio del ${px.anchorDate}` : px.source === 'lse' ? `Valor del fondo: ${symbol} en Londres a US$ ${String(px.navUsd).replace('.', ',')}${px.lseDay ? ` (cierre del ${px.lseDay})` : ''} × TRM ${formatMoney(Math.round(px.fx || 0), 'COP')}; en trii puede variar un poco. Actualizado` : 'Escrito a mano'} ${timeAgo(px.asOf)}.` }),
       err,
       h('button', { class: 'btn', type: 'submit', text: 'Guardar precio' })),
     h('div', { class: 'row wrap' },
@@ -3788,6 +3825,7 @@ function fillCfgForm() {
 
 function fillPxState() {
   $('#px-key').placeholder = getPxKey() ? 'Clave guardada en este dispositivo (escribe otra para cambiarla)' : 'Pega aquí tu clave';
+  $('#av-key').placeholder = getAvKey() ? 'Clave guardada en este dispositivo (escribe otra para cambiarla)' : 'Pega aquí tu clave';
 }
 
 function download(name, text) {
@@ -3821,6 +3859,19 @@ function bindUi() {
   });
   $('#px-clear').addEventListener('click', () => {
     try { localStorage.removeItem(PX_KEY); } catch { /* sin almacenamiento */ }
+    fillPxState();
+  });
+  $('#av-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const k = $('#av-key').value.trim();
+    try { if (k) localStorage.setItem(AV_KEY, k); else localStorage.removeItem(AV_KEY); } catch { /* sin almacenamiento */ }
+    $('#av-key').value = '';
+    try { await store.setMeta('lseCache', null); } catch { /* sin caché */ }
+    fillPxState();
+  });
+  $('#av-clear').addEventListener('click', async () => {
+    try { localStorage.removeItem(AV_KEY); } catch { /* sin almacenamiento */ }
+    try { await store.setMeta('lseCache', null); } catch { /* sin caché */ }
     fillPxState();
   });
   $('#btn-add-cat').addEventListener('click', () => openCatForm());
