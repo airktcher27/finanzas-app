@@ -15,14 +15,15 @@ import {
 import { normSymbol, parseQty, computePositions, firstOversold, valuePositions, invFlows } from './invest.js';
 import { fetchPrices, fetchTrm, fetchSeries } from './prices.js';
 import { rankedBars, groupedColumns, lineChart, columnsTarget, tableView, hideTip, multiLine } from './charts.js';
-import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER } from './portfolio.js';
+import { BENCHMARKS, benchName, actualResult, benchmarkResult, sampleDates, historyLines, allocation, contributionPlan, OTHER, closeOn } from './portfolio.js';
+import { PROXIES, REGION_DEFAULTS, TARGET_PRESETS, FEE_DEFAULT, copRows, nextPurchase, exposure, feesByYear, estimatePrice, premium, taxYear, UVT } from './plan.js';
 import { SIM_ETFS, PARTIAL, VARIANTS, histRows, mix, variantReturns, yearFlows, yearCompare, project } from './simulador.js';
 import { DEFAULT_CATEGORIES, SUGGESTED_ACCOUNTS, ACCOUNT_TYPES } from './defaults.js';
 import { renderProfesion } from './vista-profesion.js';
 import { abrirBandeja, agregarAvisos, resultadoTexto, limpiezaBandeja, tarjetaResumen, pendientes } from './vista-bandeja.js';
 import { partirLote } from './bandeja.js';
 
-const VERSION = '0.17.0 (simulador)';
+const VERSION = '0.18.0 (plan en pesos)';
 const PX_KEY = 'finanzas.twelve';
 const CFG_KEY = 'finanzas.cfg';
 const $ = (s) => document.querySelector(s);
@@ -247,6 +248,7 @@ async function loadData() {
   const benchCfg = live(all, 'config').find((r) => r.id === 'benchmarks') || null;
   const allocCfg = live(all, 'config').find((r) => r.id === 'asignacion') || null;
   const simCfg = live(all, 'config').find((r) => r.id === 'simulador') || null;
+  const planCfg = live(all, 'config').find((r) => r.id === 'plan') || null;
   const rules = live(all, 'reglas');
   const importProfiles = new Map(live(all, 'config').filter((r) => r.id.startsWith('import-')).map((r) => [r.id.slice(7), r]));
   const goals = live(all, 'metas');
@@ -279,6 +281,7 @@ async function loadData() {
     benchCfg,
     allocCfg,
     simCfg,
+    planCfg,
     rules,
     importProfiles,
     goals,
@@ -305,7 +308,7 @@ const dayLabel = (ds) => {
 // ---------- Vista (preferencias de este dispositivo) ----------
 const VIEW_KEY = 'finanzas.view';
 const TOGGLE_TABS = [['movs', 'Movimientos'], ['inv', 'Inversiones'], ['deudas', 'Deudas'], ['reportes', 'Reportes'], ['pro', 'Profesión']];
-const INV_SECTIONS = [['inv-bench', 'Comparar con un índice'], ['inv-alloc', 'Asignación y rebalanceo'], ['inv-sim', 'Tu año frente a la historia'], ['inv-proj', 'Proyección con aportes']];
+const INV_SECTIONS = [['inv-bench', 'Comparar con un índice'], ['inv-alloc', 'Asignación y próxima compra'], ['inv-exp', 'Exposición por región'], ['inv-renta', 'Para la declaración de renta'], ['inv-sim', 'Tu año frente a la historia'], ['inv-proj', 'Proyección con aportes']];
 const TOGGLE_SECTIONS = [['savings', 'Meta de ahorro'], ['cuotas', 'Compras a cuotas'], ['due', 'Vencimientos']];
 function getView() {
   let v = null;
@@ -1253,14 +1256,46 @@ async function fillBenchmark(out, d, sel, force = false) {
 const benchMonth = (ds) => { const [y, m] = ds.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('es-CO', { month: 'short' }).replace('.', '') + (m === 1 ? ` ${String(y).slice(2)}` : ''); };
 const fmtDayFull = (ds) => { const [y, m, dd] = ds.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }); };
 
-// ---------- Asignación objetivo y rebalanceo ----------
+// ---------- Asignación objetivo, próxima compra y rebalanceo (todo en pesos) ----------
+const planCfgOf = (d) => ({ accountId: '', fee: { ...FEE_DEFAULT }, range: { min: 40, max: 60 }, regions: {}, ...(d.planCfg || {}) });
+async function savePlan(d, patch) {
+  const c = planCfgOf(d);
+  await saveRecord({ col: 'config', id: 'plan', accountId: c.accountId, fee: c.fee, range: c.range, regions: c.regions, ...patch, deleted: false });
+}
+// Precio en pesos por unidad de cada símbolo: el de tu posición, o uno guardado para un ETF que aún no tienes.
+function unitPricesCop(d, rows, symbols) {
+  const out = {};
+  for (const r of rows) if (r.unit > 0) out[r.symbol] = r.unit;
+  for (const sym of symbols) {
+    if (out[sym]) continue;
+    const px = d.prices.get(sym);
+    if (!px || !(px.price > 0)) continue;
+    const cur = px.currency || (PROXIES[sym] ? 'COP' : 'USD');
+    if (cur === 'COP') out[sym] = Math.round(px.price);
+    else if (d.fx && d.fx.price > 0) out[sym] = Math.round((px.price / 100) * d.fx.price);
+  }
+  return out;
+}
+// Lo que aportas al mes (para estimar cuándo te alcanza): meta de ahorro de esa cuenta o la etapa actual de la proyección.
+function monthlyFor(d, accountId) {
+  const g = d.goals.find((x) => x.accountId === accountId);
+  if (g) { const t = goalTargets(g); if (t.monthly > 0) return t.monthly; }
+  const p = projCfg(d);
+  const y = Number(todayStr().slice(0, 4));
+  let m = 0;
+  for (const ph of [...p.phases].sort((a, b) => a.from - b.from)) if (y >= ph.from) m = ph.monthly || 0;
+  return m || (p.phases[0] ? p.phases[0].monthly : 0);
+}
+
 function renderAllocation(root, d) {
-  const box = collapsible('inv-alloc', 'Asignación y rebalanceo');
+  const box = collapsible('inv-alloc', 'Asignación y próxima compra');
   root.append(box.el);
-  const rows = d.inv.rows.filter((r) => r.open && r.currency === 'USD').map((r) => ({ symbol: r.symbol, value: r.value }));
+  const fxNow = d.fx ? d.fx.price : 0;
+  const { rows, missing } = copRows(d.inv.rows, fxNow);
   const targets = d.allocCfg && Array.isArray(d.allocCfg.targets) ? d.allocCfg.targets.filter((t) => t.pct > 0) : [];
+  if (missing.length) box.body.append(h('p', { class: 'hint', text: `Sin el dólar de hoy no se cuentan ${missing.join(', ')}. Escribe la TRM en «Dólar e inflación».` }));
   if (!targets.length) {
-    box.body.append(h('p', { class: 'hint', text: 'Define qué porcentaje quieres de cada ETF o acción (por ejemplo 70 % VOO, 20 % VXUS, 10 % acciones sueltas). La app te muestra qué tan lejos estás y en qué poner el próximo aporte, sin vender nada.' }),
+    box.body.append(h('p', { class: 'hint', text: 'Define qué porcentaje quieres de cada ETF (por ejemplo ISAC 75 %, EIMI 15 %, IJPA 10 %). Todo se compara en pesos, también lo que tienes en dólares. La app te dice qué tan lejos estás y qué comprar en la próxima compra, sin vender nada.' }),
       h('button', { class: 'btn primary', type: 'button', text: 'Definir objetivos', onclick: () => openAllocForm(rows, targets) }));
     return;
   }
@@ -1275,30 +1310,289 @@ function renderAllocation(root, d) {
       h('div', { class: 'alloc-track', role: 'img', 'aria-label': `${label(b)}: ${b.actual.toFixed(0)} % actual, objetivo ${b.target.toFixed(0)} %` },
         h('div', { class: 'alloc-fill mv-llena', style: `width:${Math.min(100, b.actual).toFixed(1)}%` }),
         h('div', { class: 'alloc-target', style: `left:${Math.min(100, b.target).toFixed(1)}%` })),
-      h('div', { class: 'alloc-note ' + (off ? 'warn' : ''), text: Math.abs(b.diff) < 1 ? '✓ en el objetivo'
-        : b.diff < 0 ? `${off ? '⚠ ' : ''}faltan ${(-b.diff).toFixed(0)} puntos (${formatMoney(b.gapValue, 'USD')})`
-        : `${off ? '⚠ ' : ''}sobran ${b.diff.toFixed(0)} puntos (${formatMoney(-b.gapValue, 'USD')})` }));
-  })), h('p', { class: 'hint', style: 'margin:6px 0 10px', text: 'La barra es lo que tienes hoy; la línea vertical, tu objetivo.' }));
+      h('div', { class: 'alloc-note ' + (off ? 'warn' : ''), text: al.total <= 0 ? 'todavía sin invertir' : Math.abs(b.diff) < 1 ? '✓ en el objetivo'
+        : b.diff < 0 ? `${off ? '⚠ ' : ''}faltan ${(-b.diff).toFixed(0)} puntos (${formatMoney(b.gapValue, 'COP')})`
+        : `${off ? '⚠ ' : ''}sobran ${b.diff.toFixed(0)} puntos (${formatMoney(-b.gapValue, 'COP')})` }));
+  })), h('p', { class: 'hint', style: 'margin:6px 0 10px', text: 'La barra es lo que tienes hoy (en pesos, lo de dólares con la TRM de hoy); la línea vertical, tu objetivo.' }));
 
-  const result = h('div', { class: 'list' });
-  const amountIn = h('input', { type: 'text', inputmode: 'decimal', class: 'money', placeholder: 'Ej: 200', value: ui.allocAmount || '', 'aria-label': 'Monto del próximo aporte en dólares' });
+  // Próxima compra
+  const c = planCfgOf(d);
+  const acc = c.accountId ? d.accById.get(c.accountId) : null;
+  const saved = acc ? Math.max(0, d.balances.get(acc.id) || 0) : null;
+  const prices = unitPricesCop(d, rows, targets.map((t) => t.symbol));
+  const card = h('div', { class: 'chart-card plan-card' }, h('h3', { text: 'Próxima compra' }));
+  box.body.append(card);
+  if (acc && acc.currency === 'COP') {
+    const goal = c.fee.minBuy;
+    const share = goal > 0 ? Math.min(1, saved / goal) : 0;
+    const monthly = monthlyFor(d, acc.id);
+    const left = Math.max(0, goal - saved);
+    const when = left <= 0 ? 'Ya te alcanza para comprar.' : monthly > 0 ? `Te faltan ${formatMoney(left, 'COP')}: unas ${Math.max(1, Math.ceil((left / monthly) * 4.35))} semanas con ${formatMoney(monthly, 'COP')} al mes.` : `Te faltan ${formatMoney(left, 'COP')}.`;
+    card.append(h('div', { class: 'line' }, h('span', { text: `Ahorrado en ${acc.name}` }), h('strong', { text: `${formatMoney(saved, 'COP')} de ${formatMoney(goal, 'COP')}` })),
+      h('div', { class: 'alloc-track', role: 'img', 'aria-label': `${Math.round(share * 100)} % del mínimo para comprar` }, h('div', { class: 'alloc-fill', style: `width:${(share * 100).toFixed(1)}%` })),
+      h('p', { class: 'hint', style: 'margin:4px 0 10px', text: when }));
+  }
+  const result = h('div');
+  const cashIn = h('input', { type: 'text', inputmode: 'decimal', class: 'money', placeholder: 'Ej: 1.200.000', value: ui.planCash || (saved ? toInput(saved, 'COP') : ''), 'aria-label': 'Plata disponible para la compra, en pesos' });
   const calc = () => {
-    ui.allocAmount = amountIn.value;
-    const amt = parseAmount(amountIn.value, 'USD');
+    ui.planCash = cashIn.value;
+    const cash = parseAmount(cashIn.value, 'COP') || 0;
     result.replaceChildren();
-    if (!amt) return;
-    const plan = contributionPlan(rows, targets, amt);
-    if (!plan.length) { result.append(h('p', { class: 'hint', text: 'Define objetivos para tus ETF o acciones para recibir una sugerencia.' })); return; }
-    for (const p of plan) {
-      result.append(h('button', { type: 'button', class: 'item', onclick: () => openInvForm(null, { symbol: p.symbol, kind: 'compra' }) },
-        h('div', { class: 'main' }, h('div', { class: 'title', text: `Compra ${p.symbol}` }), h('div', { class: 'sub', text: 'Toca para registrar la compra cuando la hagas' })),
-        h('div', { class: 'amt', text: formatMoney(p.amount, 'USD') })));
+    if (!cash) return;
+    const np = nextPurchase({ rows, targets, prices, cash, fee: c.fee });
+    if (!np) return;
+    if (np.warn === 'sin-precio') {
+      result.append(h('p', { class: 'warn-text', text: `Falta el precio de ${np.symbol} en pesos. Escríbelo para calcular cuántas unidades alcanzan.` }),
+        h('button', { class: 'btn', type: 'button', text: `Escribir precio de ${np.symbol}`, onclick: () => openUnitPriceForm(np.symbol) }));
+      return;
     }
+    if (np.warn === 'no-alcanza') {
+      result.append(h('p', { class: 'warn-text', text: `Toca comprar ${np.symbol}, pero no alcanza para una unidad: necesitas unos ${formatMoney(np.need, 'COP')} con la comisión.` }));
+      return;
+    }
+    result.append(
+      h('button', { type: 'button', class: 'item', onclick: () => openInvForm(null, { symbol: np.symbol, kind: 'compra', currency: 'COP', qty: String(np.units), price: toInput(np.price, 'COP'), fee: toInput(np.fee, 'COP'), total: toInput(np.total, 'COP'), accountId: acc ? acc.id : '' }) },
+        h('div', { class: 'main' }, h('div', { class: 'title', text: `Compra ${np.units} ${np.symbol}` }),
+          h('div', { class: 'sub', text: `A unos ${formatMoney(np.price, 'COP')} · comisión ${formatMoney(np.fee, 'COP')} (${pctTxt1(np.pctFee).replace('+', '')}) · te sobran ${formatMoney(np.leftover, 'COP')}` }),
+          h('div', { class: 'sub', text: 'Toca para registrarla cuando la hagas' })),
+        h('div', { class: 'amt', text: formatMoney(np.total, 'COP') })),
+      np.warn === 'pequena' ? h('p', { class: 'warn-text', text: `Es una compra pequeña: la comisión pesa ${pctTxt1(np.pctFee).replace('+', '')}. Con ${formatMoney(c.fee.minBuy, 'COP')} o más baja a ${pctTxt1(c.fee.fixed / c.fee.minBuy).replace('+', '')} o menos.` }) : '',
+      h('p', { class: 'hint', style: 'margin:6px 0 0', text: 'Revisa en trii que el precio no esté por encima del valor del fondo y compra con orden límite.' }));
   };
-  amountIn.addEventListener('input', calc);
-  box.body.append(h('label', {}, '¿Cuánto vas a invertir ahora? (US$)', amountIn), result,
-    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', text: 'Editar objetivos', onclick: () => openAllocForm(rows, targets) })));
+  cashIn.addEventListener('input', calc);
+  card.append(h('label', {}, '¿Cuánto tienes para esta compra? (pesos)', cashIn), result);
   calc();
+  const fy = feesByYear(d.ops)[todayStr().slice(0, 4)] || {};
+  const fc = fy.COP;
+  card.append(h('div', { class: 'line', style: 'margin-top:10px' }, h('span', { text: `Comisiones ${todayStr().slice(0, 4)} (${fc ? fc.trades : 0} operaciones en pesos)` }),
+    h('span', { text: fc ? `${formatMoney(fc.fees, 'COP')}${fc.bought > 0 ? ` · ${pctTxt1(fc.fees / fc.bought).replace('+', '')} de lo comprado` : ''}` : formatMoney(0, 'COP') })),
+  fy.USD && fy.USD.fees > 0 ? h('div', { class: 'line' }, h('span', { text: 'Comisiones en dólares' }), h('span', { text: formatMoney(fy.USD.fees, 'USD') })) : '');
+  box.body.append(h('div', { class: 'row wrap', style: 'margin-top:10px' },
+    h('button', { class: 'btn', type: 'button', text: 'Editar objetivos', onclick: () => openAllocForm(rows, targets) }),
+    h('button', { class: 'btn', type: 'button', text: 'Revisar prima', onclick: () => openPremiumForm(d, targets.map((t) => t.symbol), prices) }),
+    h('button', { class: 'btn', type: 'button', text: 'Ahorro y comisión', onclick: () => openPlanForm(d) })));
+}
+
+function openUnitPriceForm(symbol) {
+  const err = h('p', { class: 'error', hidden: true });
+  openSheet(h('form', { class: 'form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const m = parseAmount(ev.target.elements.px.value, 'COP');
+    if (!m) { err.textContent = 'Escribe un precio mayor que cero.'; err.hidden = false; return; }
+    closeSheet();
+    await saveRecord({ col: 'precios', id: 'px-' + symbol, symbol, price: m, currency: 'COP', asOf: Date.now(), source: 'manual', anchorPrice: m, anchorDate: todayStr(), deleted: false });
+  } },
+    h('h3', { text: `Precio de ${symbol} en pesos` }),
+    h('p', { class: 'hint', text: 'El precio por unidad que ves hoy en trii. Desde ahí la app lo estima cada día si tienes la clave de Twelve Data.' }),
+    h('label', {}, 'Precio por unidad', h('input', { type: 'text', name: 'px', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ej: 392.000' })),
+    err,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', text: 'Cancelar', onclick: closeSheet }),
+      h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
+}
+
+function openPremiumForm(d, symbols, prices) {
+  const out = h('p', { class: 'premium-out', 'aria-live': 'polite' });
+  const fx = d.fx ? d.fx.price : 0;
+  const sym = h('select', { name: 'sym' }, [...new Set([...symbols, ...Object.keys(PROXIES)])].map((s) => opt(s, s)));
+  const pin = h('input', { type: 'text', name: 'p', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ej: 395.000' });
+  const nav = h('input', { type: 'text', name: 'nav', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ej: 111,36' });
+  const fxIn = h('input', { type: 'text', name: 'fx', inputmode: 'decimal', autocomplete: 'off', value: fx ? String(fx).replace('.', ',') : '' });
+  const upd = () => {
+    const p = parseAmount(pin.value, 'COP');
+    const n = parseQty(nav.value);
+    const f = parseQty(fxIn.value);
+    const pr = premium(p, n, f);
+    if (pr === null) { out.textContent = 'Escribe el precio de trii, el NAV y la TRM.'; out.className = 'premium-out hint'; return; }
+    const fair = Math.round(n * f);
+    out.className = 'premium-out ' + (pr > 0.01 ? 'neg' : pr < -0.01 ? 'pos' : '');
+    out.textContent = `Valor del fondo en pesos: ${formatMoney(fair, 'COP')}. ${pr > 0.01 ? `trii está ${pctTxt1(pr).replace('+', '')} por encima: espera o pon una orden límite más baja.` : pr < -0.01 ? `trii está ${pctTxt1(-pr).replace('+', '')} por debajo: buen precio.` : 'Precio justo (diferencia menor de 1 %).'}`;
+  };
+  sym.addEventListener('change', () => { const v = prices[sym.value]; if (v && !pin.value) pin.value = toInput(v, 'COP'); upd(); });
+  for (const i of [pin, nav, fxIn]) i.addEventListener('input', upd);
+  if (prices[sym.value]) pin.value = toInput(prices[sym.value], 'COP');
+  upd();
+  openSheet(h('div', { class: 'form' },
+    h('h3', { text: 'Revisar prima' }),
+    h('p', { class: 'hint', text: 'Compara el precio en trii con el valor real del fondo. El NAV (en USD) está en la ficha del ETF en ishares.com, arriba a la derecha («NAV a …»).' }),
+    h('label', {}, 'ETF', sym),
+    h('label', {}, 'Precio en trii (pesos)', pin),
+    h('label', {}, 'NAV del fondo (USD)', nav),
+    h('label', {}, 'TRM de hoy', fxIn),
+    out,
+    h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', text: 'Cerrar', onclick: closeSheet }))));
+}
+
+function openPlanForm(d) {
+  const c = planCfgOf(d);
+  const err = h('p', { class: 'error', hidden: true });
+  const accs = d.accounts.filter((a) => a.currency === 'COP' && !a.archived && a.type !== 'credito');
+  openSheet(h('form', { class: 'form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const f = ev.target.elements;
+    const fee = { fixed: parseAmount(f.fixed.value, 'COP'), upTo: parseAmount(f.upTo.value, 'COP'), pct: parseQty(f.pct.value), minBuy: parseAmount(f.minBuy.value, 'COP') };
+    if (Object.values(fee).some((v) => v === null || v < 0) || fee.pct > 10) { err.textContent = 'Revisa los valores de la comisión.'; err.hidden = false; return; }
+    closeSheet();
+    await savePlan(d, { accountId: f.acc.value, fee });
+  } },
+    h('h3', { text: 'Ahorro y comisión' }),
+    h('label', {}, 'Cuenta donde ahorras para la próxima compra',
+      h('select', { name: 'acc' }, opt('', 'Ninguna', !c.accountId), accs.map((a) => opt(a.id, a.name, a.id === c.accountId)))),
+    h('p', { class: 'hint', text: 'Por ejemplo una cajita de Nu solo para esto. La app te muestra cuánto llevas y cuánto falta.' }),
+    h('div', { class: 'section-title', text: 'Comisión de tu plataforma (trii)' }),
+    h('div', { class: 'sim-hist-in' },
+      h('label', {}, 'Fija por operación', h('input', { type: 'text', name: 'fixed', inputmode: 'decimal', value: toInput(c.fee.fixed, 'COP') })),
+      h('label', {}, 'Hasta (monto)', h('input', { type: 'text', name: 'upTo', inputmode: 'decimal', value: toInput(c.fee.upTo, 'COP') })),
+      h('label', {}, 'Encima de eso (%)', h('input', { type: 'text', name: 'pct', inputmode: 'decimal', value: String(c.fee.pct).replace('.', ',') })),
+      h('label', {}, 'Compra mínima', h('input', { type: 'text', name: 'minBuy', inputmode: 'decimal', value: toInput(c.fee.minBuy, 'COP') }))),
+    h('p', { class: 'hint', text: 'Tarifa de trii a dic. 2026: $12.500 + IVA ($14.875) hasta $5.000.000 y 0,25 % + IVA (0,2975 %) encima. La compra mínima es la que deja la comisión en 1,25 % o menos.' }),
+    err,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', text: 'Cancelar', onclick: closeSheet }),
+      h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
+}
+
+// ---------- Exposición por región ----------
+function renderExposure(root, d) {
+  const box = collapsible('inv-exp', 'Exposición por región');
+  root.append(box.el);
+  const c = planCfgOf(d);
+  const { rows } = copRows(d.inv.rows, d.fx ? d.fx.price : 0);
+  if (!rows.length) { box.body.append(h('p', { class: 'hint', text: 'Cuando tengas posiciones abiertas verás cuánto tienes en EE. UU., otros desarrollados y emergentes.' })); return; }
+  const ex = exposure(rows, c.regions);
+  const segs = [['us', 'EE. UU.', 'var(--s1)'], ['dev', 'Otros desarrollados', 'var(--s2)'], ['em', 'Emergentes', 'var(--s3)'], ['unknown', 'Sin clasificar', 'var(--grid)']].filter(([k]) => ex.pct[k] > 0.05);
+  const us = ex.pct.us;
+  const inRange = us >= c.range.min && us <= c.range.max;
+  box.body.append(
+    h('p', { class: 'bench-verdict ' + (inRange ? 'pos' : 'neg'), text: `${us.toFixed(0)} % en EE. UU.: ${inRange ? 'dentro' : us > c.range.max ? 'por encima' : 'por debajo'} de tu rango de ${c.range.min}–${c.range.max} %.` }),
+    h('div', { class: 'exp-bar', role: 'img', 'aria-label': segs.map(([k, l]) => `${l} ${ex.pct[k].toFixed(0)} %`).join(', ') },
+      segs.map(([k, , col]) => h('i', { style: `width:${ex.pct[k].toFixed(2)}%;background:${col}` }))),
+    h('div', { class: 'legend' }, segs.map(([k, l, col]) => h('span', {}, h('i', { style: `background:${col}` }), `${l} ${ex.pct[k].toFixed(0)} %`))),
+    ex.unknownSymbols.length > 0 ? h('p', { class: 'hint', text: `Sin región: ${ex.unknownSymbols.join(', ')}. Clasifícalos en «Editar regiones».` }) : '',
+    h('p', { class: 'hint', text: 'Suma todo lo que tienes en pesos (lo de dólares con la TRM de hoy). Los repartos son aproximados: ISAC según iShares (dic. 2026), una acción cuenta en el país de la empresa.' }),
+    h('button', { class: 'btn', type: 'button', text: 'Editar regiones y rango', onclick: () => openRegionsForm(d, rows.map((r) => r.symbol)) }));
+}
+
+function openRegionsForm(d, symbols) {
+  const c = planCfgOf(d);
+  const err = h('p', { class: 'error', hidden: true });
+  const map = { ...REGION_DEFAULTS, ...c.regions };
+  const syms = [...new Set(symbols)].sort();
+  const num = (v) => { const x = parseQty(v); return x === null ? 0 : x; };
+  openSheet(h('form', { class: 'form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const f = ev.target.elements;
+    const min = num(f.min.value);
+    const max = num(f.max.value);
+    if (!(min >= 0 && max <= 100 && min <= max)) { err.textContent = 'El rango debe ir de 0 a 100 y el mínimo no puede pasar el máximo.'; err.hidden = false; return; }
+    const regions = { ...c.regions };
+    for (const s of syms) {
+      const w = { us: num(f['us-' + s].value), dev: num(f['dev-' + s].value), em: num(f['em-' + s].value) };
+      const sum = w.us + w.dev + w.em;
+      if (sum > 0 && Math.abs(sum - 100) > 1) { err.textContent = `Los tres % de ${s} deben sumar 100.`; err.hidden = false; return; }
+      const def = REGION_DEFAULTS[s];
+      if (sum === 0) delete regions[s];
+      else if (!def || def.us !== w.us || def.dev !== w.dev || def.em !== w.em) regions[s] = w;
+      else delete regions[s];
+    }
+    closeSheet();
+    await savePlan(d, { range: { min, max }, regions });
+  } },
+    h('h3', { text: 'Regiones' }),
+    h('div', { class: 'section-title', text: 'Tu rango en EE. UU. (%)' }),
+    h('div', { class: 'sim-hist-in' },
+      h('label', {}, 'Mínimo', h('input', { type: 'text', name: 'min', inputmode: 'decimal', value: String(c.range.min) })),
+      h('label', {}, 'Máximo', h('input', { type: 'text', name: 'max', inputmode: 'decimal', value: String(c.range.max) }))),
+    h('div', { class: 'section-title', text: 'Reparto de cada posición (%)' }),
+    syms.map((s) => {
+      const w = map[s] || { us: '', dev: '', em: '' };
+      const f = (k, l) => h('label', {}, l, h('input', { type: 'text', name: `${k}-${s}`, inputmode: 'decimal', value: w[k] === '' ? '' : String(w[k]).replace('.', ',') }));
+      return h('div', {}, h('strong', { text: s }), h('div', { class: 'sim-hist-in' }, f('us', 'EE. UU.'), f('dev', 'Otros des.'), f('em', 'Emergentes')));
+    }),
+    err,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', text: 'Cancelar', onclick: closeSheet }),
+      h('button', { class: 'btn primary', type: 'submit', text: 'Guardar' }))));
+}
+
+// ---------- Para la declaración de renta ----------
+function renderTax(root, d) {
+  const box = collapsible('inv-renta', 'Para la declaración de renta');
+  root.append(box.el);
+  const years = [...new Set(d.ops.map((o) => Number(o.date.slice(0, 4))))].sort((a, b) => b - a);
+  if (!years.length) return;
+  const nowY = Number(todayStr().slice(0, 4));
+  const year = years.includes(ui.taxYear) ? ui.taxYear : (years.find((y) => y < nowY) || years[0]);
+  const rows = taxYear(d.ops, year);
+  box.body.append(h('label', { class: 'sim-sel' }, 'Año gravable',
+    h('select', { onchange: (e) => { ui.taxYear = Number(e.target.value); render(); } }, years.map((y) => opt(String(y), String(y), y === year)))));
+  const money = (v, cur) => (v === null || v === undefined ? '—' : formatMoney(v, cur));
+  box.body.append(h('div', { class: 'sim-scroll' }, h('table', { class: 'tbl' },
+    h('thead', {}, h('tr', {}, ['Símbolo', 'Tenías al 31 dic', 'Costo fiscal (pesos)', 'Compras', 'Ventas', 'Ganancia realizada', 'Dividendos', 'Trato'].map((t, i) => h('th', { class: i ? 'num' : '', text: t })))),
+    h('tbody', {}, rows.map((r) => h('tr', {},
+      h('td', { text: r.symbol }),
+      h('td', { class: 'num', text: r.qty > 0 ? `${fmtQty(r.qty)} un.` : '0' }),
+      h('td', { class: 'num', text: r.qty > 0 ? money(r.costCop, 'COP') : '—' }),
+      h('td', { class: 'num', text: r.bought ? money(r.bought, r.currency) : '—' }),
+      h('td', { class: 'num', text: r.sold ? money(r.sold, r.currency) : '—' }),
+      h('td', { class: 'num', text: r.realized ? signedMoney(r.realized, r.currency) : '—' }),
+      h('td', { class: 'num', text: r.dividends ? money(r.dividends, r.currency) : '—' }),
+      h('td', { class: 'num', text: r.exempt ? 'MGC: venta exenta*' : 'Exterior: gravada' })))))));
+  const fy = feesByYear(d.ops)[String(year)] || {};
+  const totCost = rows.reduce((a, r) => a + (r.qty > 0 && r.costCop ? r.costCop : 0), 0);
+  const sim = simCfgOf(d).years || {};
+  const close = sim[year] && sim[year].v1 ? Number(sim[year].v1) : (year === nowY ? invValueCop(d) : null);
+  const uvt = UVT[year + 1];
+  const limit = uvt ? 2000 * uvt : null;
+  const line = (a, b) => h('div', { class: 'line' }, h('span', { text: a }), h('span', { text: b }));
+  box.body.append(h('div', { class: 'sim-lines', style: 'margin-top:10px' },
+    line('Costo fiscal total al 31 dic', formatMoney(totCost, 'COP')),
+    line(`Valor al 31 dic ${year}`, close ? formatMoney(close, 'COP') + (sim[year] && sim[year].v1 ? '' : ' (hoy)') : 'guárdalo en «Tu año frente a la historia»'),
+    line('Comisiones del año', [fy.COP && formatMoney(fy.COP.fees, 'COP'), fy.USD && formatMoney(fy.USD.fees, 'USD')].filter(Boolean).join(' + ') || formatMoney(0, 'COP'))),
+  limit && close !== null ? h('p', { class: close > limit ? 'warn-text' : 'hint', style: 'margin-top:8px',
+    text: `Activos en el exterior al 1 de enero de ${year + 1}: ${formatMoney(close, 'COP')} frente a 2.000 UVT (${formatMoney(limit, 'COP')} con la UVT de ${year + 1}${year + 1 === 2027 ? ', valor del proyecto de la DIAN' : ''}). ${close > limit ? 'Lo pasas: revisa con un contador si debes presentar la declaración de activos en el exterior.' : 'Estás por debajo.'}` }) : '',
+  h('p', { class: 'hint', style: 'margin-top:8px', text: '* Según el manual de EY (2024), la ganancia al vender ETF irlandeses del MGC no es renta ni ganancia ocasional (art. 36-1), si no pasas del 3 % del fondo. Lo comprado en dólares en el exterior paga ganancia ocasional (15 %) si lo tuviste 2 años o más; si no, renta. Igual se declara todo en el patrimonio, y los ETF del MGC también cuentan como activos en el exterior. Es una guía, no asesoría tributaria.' }));
+}
+
+// ---------- Precios estimados de ETF del MGC ----------
+const isoDay = (ms) => { const t = new Date(ms); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+async function refreshEstimates(manual) {
+  const d = ui.data;
+  const key = getPxKey();
+  if (!d || !key || !(d.fx && d.fx.price > 0)) return { recs: [], problems: [] };
+  const problems = [];
+  const want = [];
+  for (const r of d.inv.rows.filter((x) => x.open && x.currency === 'COP' && PROXIES[x.symbol])) {
+    const rec = d.prices.get(r.symbol);
+    let anchor = rec && rec.anchorPrice > 0 ? { price: rec.anchorPrice, date: rec.anchorDate }
+      : rec && rec.source === 'manual' && rec.price > 0 ? { price: rec.price, date: isoDay(rec.asOf) } : null;
+    const lastOp = d.ops.filter((o) => o.symbol === r.symbol && o.price > 0 && o.kind !== 'dividendo').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    if (lastOp && (!anchor || lastOp.date > anchor.date)) anchor = { price: lastOp.price, date: lastOp.date };
+    if (anchor && anchor.date) want.push({ symbol: r.symbol, proxy: PROXIES[r.symbol], anchor });
+  }
+  if (!want.length) return { recs: [], problems };
+  const start = addDays(want.map((w) => w.anchor.date).sort()[0], -7);
+  const today = todayStr();
+  let cache = (await store.getMeta('proxySeries')) || { on: '', start: '', data: {} };
+  const proxies = [...new Set(want.map((w) => w.proxy))];
+  if (!(cache.on === today && cache.start <= start && proxies.every((p) => cache.data[p]))) {
+    const r = await fetchSeries(proxies, start, key);
+    if (r.fatal) problems.push(r.fatal);
+    for (const [k, v] of Object.entries(r.errors)) problems.push(`${k}: ${v}.`);
+    if (Object.keys(r.series).length) { cache = { on: today, start, data: { ...(cache.on === today ? cache.data : {}), ...r.series } }; await store.setMeta('proxySeries', cache); }
+  }
+  const trm = (await store.getMeta('trmCache')) || {};
+  const recs = [];
+  for (const w of want) {
+    const s = cache.data[w.proxy];
+    if (!s) continue;
+    if (!trm[w.anchor.date]) { const t = await fetchTrm(w.anchor.date); if (t.rate) trm[w.anchor.date] = t.rate; else { problems.push(`TRM del ${w.anchor.date}: ${t.error}`); continue; } }
+    const price = estimatePrice({ anchorPrice: w.anchor.price, proxyAt: closeOn(s, w.anchor.date), proxyNow: s[s.length - 1][1], fxAt: trm[w.anchor.date], fxNow: d.fx.price });
+    if (price) recs.push({ col: 'precios', id: 'px-' + w.symbol, symbol: w.symbol, price, currency: 'COP', asOf: Date.now(), source: 'estimado', proxy: w.proxy, anchorPrice: w.anchor.price, anchorDate: w.anchor.date, deleted: false });
+  }
+  await store.setMeta('trmCache', trm);
+  if (manual && !recs.length && !problems.length) problems.push('No hay ETF del MGC con precio de referencia para estimar.');
+  return { recs, problems };
 }
 
 function openAllocForm(rows, targets) {
@@ -1329,10 +1623,15 @@ function openAllocForm(rows, targets) {
     await saveRecord({ col: 'config', id: 'asignacion', targets: clean, deleted: false });
   } },
     h('h3', { text: 'Objetivo de asignación' }),
-    h('p', { class: 'hint', text: 'Qué porcentaje de tu portafolio en dólares quieres en cada uno. Deja en blanco lo que no quieras fijar.' }),
+    h('p', { class: 'hint', text: 'Qué porcentaje de todo tu portafolio (en pesos, lo de dólares con la TRM de hoy) quieres en cada uno. Deja en blanco lo que no quieras fijar.' }),
+    h('div', { class: 'chips' }, Object.values(TARGET_PRESETS).map((pr) => h('button', { type: 'button', class: 'chip', text: pr.name, onclick: () => {
+      for (const x of state) x.pct = '';
+      for (const t of pr.targets) { const e = state.find((x) => x.symbol === t.symbol); if (e) e.pct = String(t.pct); else state.push({ symbol: t.symbol, pct: String(t.pct) }); }
+      draw();
+    } }))),
     list,
     h('button', { class: 'btn', type: 'button', text: '＋ Agregar símbolo', onclick: () => {
-      const v = normSymbol(prompt('Símbolo (por ejemplo VXUS):') || '');
+      const v = normSymbol(prompt('Símbolo (por ejemplo ISAC):') || '');
       if (v && !state.some((x) => x.symbol === v)) { state.push({ symbol: v, pct: '' }); draw(); }
     } }),
     sumEl, err,
@@ -2138,7 +2437,8 @@ function fxInflCard(d) {
 
 function positionRow(r) {
   const cur = r.currency;
-  const price = r.hasPrice ? ` · Precio ${formatMoney(Math.round(r.price), cur)}` : ' · sin precio (a costo)';
+  const pxr = ui.data && ui.data.prices.get(r.symbol);
+  const price = r.hasPrice ? ` · Precio ${pxr && pxr.source === 'estimado' ? '≈ ' : ''}${formatMoney(Math.round(r.price), cur)}` : ' · sin precio (a costo)';
   return h('button', { type: 'button', class: 'item mv-aparece', 'data-mv-id': 'pos-' + r.symbol, onclick: () => openPositionDetail(r.symbol) },
     h('div', { class: 'main' },
       h('div', { class: 'title', text: r.symbol }),
@@ -2199,9 +2499,11 @@ function renderInv(d) {
 
   const hiddenSec = getView().hiddenSections;
   if (totals.USD && !hiddenSec.includes('inv-bench')) renderBenchmark(root, d);
-  if (totals.USD && !hiddenSec.includes('inv-alloc')) renderAllocation(root, d);
+  if (!hiddenSec.includes('inv-alloc')) renderAllocation(root, d);
+  if (!hiddenSec.includes('inv-exp')) renderExposure(root, d);
   if (!hiddenSec.includes('inv-sim')) renderSimYear(root, d);
   if (!hiddenSec.includes('inv-proj')) renderProjection(root, d);
+  if (!hiddenSec.includes('inv-renta')) renderTax(root, d);
 
   if (closed.length) {
     root.append(h('div', { class: 'section-title', text: 'Cerradas' }), h('div', { class: 'list' }, closed.map((r) =>
@@ -2218,8 +2520,9 @@ async function refreshPrices(manual) {
   if (!d || ui.pxBusy) return;
   const syms = d.inv.rows.filter((r) => r.open && r.currency === 'USD').map((r) => r.symbol);
   const key = getPxKey();
-  if (!syms.length) {
-    if (manual) { ui.pxMsg = 'No hay posiciones en USD para actualizar.'; await render(); }
+  const est = d.inv.rows.some((r) => r.open && r.currency === 'COP' && PROXIES[r.symbol]);
+  if (!syms.length && !est) {
+    if (manual) { ui.pxMsg = 'No hay posiciones para actualizar.'; await render(); }
     return;
   }
   if (!key) {
@@ -2237,11 +2540,13 @@ async function refreshPrices(manual) {
   ui.pxBusy = true;
   ui.pxMsg = 'Consultando precios…';
   if (ui.tab === 'inv') await render();
-  const res = await fetchPrices(syms, key);
-  ui.pxBusy = false;
+  const res = syms.length ? await fetchPrices(syms, key) : { prices: {}, errors: {}, skipped: [], fatal: null };
   const now = Date.now();
-  const recs = Object.entries(res.prices).map(([symbol, price]) => ({ col: 'precios', id: 'px-' + symbol, symbol, price, asOf: now, source: 'api', deleted: false }));
+  const recs = Object.entries(res.prices).map(([symbol, price]) => ({ col: 'precios', id: 'px-' + symbol, symbol, price, currency: 'USD', asOf: now, source: 'api', deleted: false }));
   const problems = [];
+  // ETF del MGC: precio estimado con su índice de referencia en EE. UU. y la TRM.
+  try { const e = await refreshEstimates(manual); recs.push(...e.recs); problems.push(...e.problems); } catch (e) { problems.push('No se pudieron estimar los precios en pesos.'); }
+  ui.pxBusy = false;
   if (res.fatal) problems.push(res.fatal);
   for (const [s2, e] of Object.entries(res.errors)) problems.push(`${s2}: ${e}.`);
   if (res.skipped && res.skipped.length) problems.push(`Por el límite gratis no se consultaron: ${res.skipped.join(', ')}.`);
@@ -2264,7 +2569,7 @@ function openPositionDetail(symbol) {
     ev.preventDefault();
     const m = parsePrice(ev.target.elements.px.value, cur);
     if (!m) { err.textContent = 'Escribe un precio mayor que cero.'; err.hidden = false; return; }
-    await saveRecord({ col: 'precios', id: 'px-' + symbol, symbol, price: m, asOf: Date.now(), source: 'manual', deleted: false });
+    await saveRecord({ col: 'precios', id: 'px-' + symbol, symbol, price: m, currency: cur, asOf: Date.now(), source: 'manual', anchorPrice: m, anchorDate: todayStr(), deleted: false });
     openPositionDetail(symbol);
   }
   openSheet(h('div', { class: 'form' },
@@ -2282,7 +2587,7 @@ function openPositionDetail(symbol) {
     h('form', { class: 'form', onsubmit: savePrice },
       h('label', {}, `Precio actual por acción (${cur})`,
         h('input', { type: 'text', name: 'px', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ej: 200,99', value: px ? toInput(Math.round(px.price), cur) : '' })),
-      px && h('p', { class: 'hint', style: 'margin:0', text: `${px.source === 'api' ? 'Traído automáticamente' : 'Escrito a mano'} ${timeAgo(px.asOf)}.` }),
+      px && h('p', { class: 'hint', style: 'margin:0', text: `${px.source === 'api' ? 'Traído automáticamente' : px.source === 'estimado' ? `Estimado con ${px.proxy} y la TRM desde tu precio del ${px.anchorDate}` : 'Escrito a mano'} ${timeAgo(px.asOf)}.` }),
       err,
       h('button', { class: 'btn', type: 'submit', text: 'Guardar precio' })),
     h('div', { class: 'row wrap' },
@@ -2303,6 +2608,7 @@ async function openInvForm(existing, preset = {}) {
   const d = ui.data;
   if (!d) return;
   const lastAcc = await store.getMeta('lastInvAccount');
+  const lastCur = await store.getMeta('lastInvCurrency');
   const symbols = [...new Set(d.ops.map((o) => o.symbol))].sort();
   const base = existing
     ? {
@@ -2314,11 +2620,12 @@ async function openInvForm(existing, preset = {}) {
         touched: true,
       }
     : {
-        kind: preset.kind || 'compra', symbol: preset.symbol || '', date: todayStr(), currency: 'USD', qty: '', price: '', fee: '',
-        total: '', fx: '', fxHint: '', fxTouched: false, accountId: '', note: '', touched: false,
+        kind: preset.kind || 'compra', symbol: preset.symbol || '', date: todayStr(), currency: preset.currency || lastCur || 'USD', qty: preset.qty || '', price: preset.price || '', fee: preset.fee || '',
+        total: preset.total || '', fx: '', fxHint: '', fxTouched: false, accountId: '', note: '', touched: !!preset.total,
       };
   const s = base;
   if (!existing && !preset.symbol && lastAcc) s.accountId = lastAcc;
+  if (!existing && preset.accountId) s.accountId = preset.accountId;
   const body = h('div');
   const err = h('p', { class: 'error', hidden: true });
   const fail = (m) => { err.textContent = m; err.hidden = false; };
@@ -2385,6 +2692,7 @@ async function openInvForm(existing, preset = {}) {
     const short = firstOversold([...rest, rec]);
     if (short) return fail(`Con esto venderías más acciones de ${short} de las que tenías en esa fecha. Revisa la cantidad o la fecha.`);
     if (s.accountId) await store.setMeta('lastInvAccount', s.accountId);
+    if (s.currency) await store.setMeta('lastInvCurrency', s.currency);
     closeSheet();
     await saveRecord(rec);
   }
