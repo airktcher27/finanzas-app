@@ -34,4 +34,5 @@ export const SUGGESTED_ACCOUNTS = [
   { name: 'Rappi débito', type: 'debito', currency: 'COP' },
   { name: 'Rappi crédito', type: 'credito', currency: 'COP' },
   { name: 'Hapi', type: 'inversion', currency: 'USD' },
+  { name: 'trii', type: 'inversion', currency: 'COP' },
 ];

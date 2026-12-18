@@ -453,3 +453,11 @@ html[data-estilo="sobrio"] h1, html[data-estilo="sobrio"] .destacada-cifra, html
 .sim-hist-in { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 8px; }
 .tbl tr.muted td { color: var(--muted); }
 .privado .sim-big, .privado .sim-lines .pos, .privado .sim-lines .neg { color: var(--text); }
+
+/* Plan en pesos: próxima compra, prima y exposición por región */
+.plan-card .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: .9rem; }
+.plan-card label { display: block; margin-top: 6px; }
+.exp-bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: var(--grid); margin: 6px 0 8px; }
+.exp-bar i { display: block; height: 100%; }
+.premium-out { font-weight: 600; margin: 10px 0; }
+.premium-out.neg { color: var(--danger); } .premium-out.pos { color: var(--ok); } .premium-out.hint { font-weight: 400; }
