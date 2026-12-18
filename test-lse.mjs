@@ -19,5 +19,7 @@ const r2 = await fetchLseQuotes(['ISAC', 'EIMI'], 'k', lim); assert.ok(r2.fatal)
 
 assert.deepEqual(lsePrice({ usd: 100, fx: 3700, estimate: 380000 }), { price: 370000, suspicious: false }); ok('precio en pesos');
 assert.equal(lsePrice({ usd: 1.0, fx: 3700, estimate: 380000 }).suspicious, true); ok('dato sospechoso');
+assert.equal(lsePrice({ usd: 111.36, fx: 3517, estimate: 300000 }).suspicious, false); ok('Londres manda aunque tu precio escrito esté mal');
+assert.equal(lsePrice({ usd: 11136, fx: 3517, estimate: 392000 }).suspicious, true); ok('peniques');
 assert.equal(lsePrice({ usd: 100, fx: 3700 }).suspicious, false); ok('sin estimación');
 console.log(`test-lse: ${n} pruebas`);

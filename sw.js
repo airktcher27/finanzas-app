@@ -1,6 +1,6 @@
 // Service worker: la app abre sin internet.
 // Con conexión siempre pide la versión más reciente; sin conexión usa la copia guardada.
-const CACHE = 'finanzas-v0.19.0';
+const CACHE = 'finanzas-v0.19.1';
 const ASSETS = [
   './', './index.html', './css/temas.css', './css/fuentes-sobrio.css', './css/movimiento.css', './js/apariencia.js', './js/movimiento.js',
   './fuentes/plus-jakarta-sans-latin-wght-normal.woff2', './fuentes/plus-jakarta-sans-latin-wght-italic.woff2',
