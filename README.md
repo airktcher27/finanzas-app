@@ -2,6 +2,12 @@
 
 App web instalable (PWA) que guarda tus datos en el dispositivo y los sincroniza entre PC y celular mediante **un archivo cifrado en un repositorio privado de GitHub**. No hay servidor propio ni nada encendido 24/7.
 
+> **0.18.0 · Plan en pesos (trii).** La asignación compara **todo en pesos** (lo de dólares con la TRM de hoy) y trae
+> plantillas del plan (48 %, 65 % o 75 % EE. UU.). Nueva **Próxima compra**: qué ETF toca, cuántas unidades enteras alcanzan
+> con la comisión de trii, lo que sobra y el ahorro que llevas en tu cajita. **Revisar prima** (precio de trii frente al NAV × TRM),
+> **precios estimados** de ISAC, EIMI, IJPA y CSPX con su índice de EE. UU. y la TRM, **Exposición por región**,
+> **comisiones del año** y **Para la declaración de renta**. La moneda de la última operación se recuerda y trii aparece como cuenta sugerida.
+
 > **0.17.0 · Simulador.** Dos secciones nuevas en **Inversiones** (plegables y quitables en Ajustes → Vista):
 > **Tu año frente a la historia** compara el rendimiento de tus inversiones en el año (en pesos y en dólares, con el efecto
 > del dólar aparte) con lo que habría dado tu portafolio objetivo en cada año desde 2016, y **Proyección con aportes** simula
@@ -343,6 +349,31 @@ Dos secciones nuevas en **Inversiones**, plegables y que se pueden quitar en Aju
 - Cada fila muestra una barra con lo que tienes hoy y una línea con el objetivo, y cuántos puntos (y dólares) te faltan o te sobran. ⚠ si te desvías 5 puntos o más.
 - **¿Cuánto vas a invertir ahora?** Escribe el monto y la app sugiere en qué comprar **sin vender nada**: primero lo que más se aleja del objetivo. Tocar una sugerencia abre la compra con el símbolo puesto.
 
+## Plan en pesos (trii y MGC)
+
+Todo en **Inversiones**; cada sección se pliega y se puede quitar en Ajustes → Vista → *Inversiones*.
+
+### Asignación y próxima compra
+- Los objetivos se comparan con **todo tu portafolio en pesos**: lo de pesos (trii) más lo de dólares (Hapi) con la TRM de hoy. Al definirlos hay plantillas: *Principal* (ISAC 75 %, EIMI 15 %, IJPA 10 %), *65 % EE. UU.* (ISAC 100 %) y *75 % EE. UU.* (ISAC 70 %, CSPX 30 %).
+- **Próxima compra:** escribes cuánto tienes (o se toma lo ahorrado en la cuenta que elijas) y la app dice qué ETF toca (el que más pesos le faltan para su objetivo), cuántas **unidades enteras** alcanzan pagando la comisión, el total y lo que sobra para la siguiente. Avisa si la compra es pequeña (por defecto, menos de $1.200.000). Tocar la sugerencia abre la compra ya llena.
+- **Ahorro y comisión:** la cuenta donde ahorras para comprar (con barra de cuánto llevas y en cuántas semanas llegas, según tu meta de ahorro de esa cuenta o el aporte de la proyección) y la tarifa de tu plataforma. Por defecto la de trii a dic. 2026: $14.875 por operación hasta $5.000.000 y 0,2975 % encima.
+- **Revisar prima:** precio en trii frente al valor del fondo (NAV en USD de ishares.com × TRM). Avisa si estás pagando más de 1 % de más.
+- **Comisiones del año:** cuánto pagaste en comisiones y qué % fue de lo comprado.
+- Si un ETF que toca comprar todavía no tiene precio, puedes escribirlo ahí mismo.
+
+### Precios estimados de los ETF del MGC
+- El plan gratis de Twelve Data no trae la bolsa de Londres, así que el precio en pesos se **estima**: tu último precio conocido (el que escribiste o el de tu última compra) movido como su ETF de EE. UU. del mismo índice (ISAC → ACWI, EIMI → IEMG, IJPA → EWJ, CSPX → IVV) y como el dólar (TRM de ese día y de hoy).
+- Se actualiza con *Actualizar precios* (1 crédito por índice, una vez al día) y se marca con ≈. Es una aproximación: escribe el precio real de trii cuando quieras y desde ahí sigue estimando.
+
+### Exposición por región
+- Cuánto de todo lo que tienes está en EE. UU., otros desarrollados y emergentes, y si estás dentro de tu rango (por defecto 40–60 % en EE. UU.).
+- Repartos aproximados: ISAC 64,5 / 24,5 / 11 (iShares, 16 dic 2026), EIMI emergentes, IJPA desarrollados, CSPX y VOO EE. UU., VXUS 73 / 27, NU emergentes y las acciones de EE. UU. en EE. UU. Lo demás queda *sin clasificar*; todo se edita en *Editar regiones y rango*.
+
+### Para la declaración de renta
+- Por año gravable y por símbolo: lo que tenías al 31 de diciembre, el **costo fiscal en pesos** (lo de dólares con la TRM de cada compra), compras, ventas, ganancia realizada, dividendos y el trato: en pesos se toma como MGC (venta en principio exenta, art. 36-1, según EY) y en dólares como exterior (ganancia ocasional o renta).
+- Total del costo fiscal, valor al 31 de diciembre (el cierre que guardas en *Tu año frente a la historia*), comisiones del año y aviso de **activos en el exterior** frente a 2.000 UVT (UVT 2026 $52.374; 2027 $55.673 del proyecto de la DIAN).
+- Es una guía para llevarle a tu contador, no asesoría tributaria.
+
 ## Simulador
 
 Dos secciones en **Inversiones**, plegables y que se pueden quitar en Ajustes → Vista → *Inversiones*.
@@ -366,5 +397,6 @@ Dos secciones en **Inversiones**, plegables y que se pueden quitar en Ajustes �
 - `node test-invest.mjs`: posiciones, costo promedio, fracciones, ventas sin respaldo, patrimonio y lectura de respuestas de precios.
 - `node test-import.mjs`: CSV y Excel (separadores, codificación), fechas, montos con signo, columnas, reglas y duplicados.
 - `node test-portfolio.mjs`: comparación con índices (mismas compras y ventas), historial, asignación, sugerencia de compra e historial de precios.
+- `node test-plan.mjs`: comisión y unidades enteras, valoración en pesos, próxima compra, exposición, comisiones por año, precio estimado, prima y datos para la renta.
 - `node test-simulador.mjs`: históricos y variantes, rendimiento del periodo, compras del año en pesos y dólares, comparación con cada año y proyección.
 - `node test-ledger.mjs`: lectura de montos (`12.500`, `1,234.56`…), saldos, totales del mes, filtros, resumen, papelera, restaurar versiones, cuotas y búsqueda.

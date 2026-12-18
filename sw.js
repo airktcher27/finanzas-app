@@ -1,12 +1,12 @@
 // Service worker: la app abre sin internet.
 // Con conexión siempre pide la versión más reciente; sin conexión usa la copia guardada.
-const CACHE = 'finanzas-v0.17.0';
+const CACHE = 'finanzas-v0.18.0';
 const ASSETS = [
   './', './index.html', './css/temas.css', './css/fuentes-sobrio.css', './css/movimiento.css', './js/apariencia.js', './js/movimiento.js',
   './fuentes/plus-jakarta-sans-latin-wght-normal.woff2', './fuentes/plus-jakarta-sans-latin-wght-italic.woff2',
   './fuentes/plus-jakarta-sans-latin-ext-wght-normal.woff2', './fuentes/plus-jakarta-sans-latin-ext-wght-italic.woff2',
   './style.css', './gatitos.css', './app.js', './comun/store.js', './comun/crypto.js', './comun/merge.js',
-  './comun/github.js', './comun/sync.js', './comun/errors.js', './money.js', './ledger.js', './defaults.js', './charts.js', './invest.js', './prices.js', './trash.js', './importer.js', './portfolio.js', './simulador.js', './profesion.js', './vista-profesion.js', './bandeja.js', './vista-bandeja.js', './vendor/xlsx.full.min.js',
+  './comun/github.js', './comun/sync.js', './comun/errors.js', './money.js', './ledger.js', './defaults.js', './charts.js', './invest.js', './prices.js', './trash.js', './importer.js', './portfolio.js', './simulador.js', './plan.js', './profesion.js', './vista-profesion.js', './bandeja.js', './vista-bandeja.js', './vendor/xlsx.full.min.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
 ];
 
